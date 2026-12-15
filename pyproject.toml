@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tooler"
+version = "0.1.0"
+description = "OctoTools-style planner/executor agents with extensible tool cards, using only an OpenAI API key"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "openai>=1.75",
+    "pydantic>=2.0",
+    "requests>=2.31",
+    "beautifulsoup4>=4.12",
+    "pillow>=10.0",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+tooler = "tooler.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["tooler*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

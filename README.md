@@ -1,0 +1,187 @@
+# tooler-call: OctoTools, reimplemented with only an OpenAI key
+
+A working reimplementation of **OctoTools** ([Lu et al., 2025](https://arxiv.org/abs/2502.11271),
+Stanford, ACL 2026): a training-free multi-agent framework where a **planner**
+and an **executor** use a toolbox of standardized **tool cards** to solve
+complex reasoning tasks step by step.
+
+Every tool runs on **an OpenAI API key plus free public APIs** (Wikipedia,
+arXiv, PubMed, Nature, the open web). Nothing needs a paid search key or a GPU.
+
+- `docs/PAPER_NOTES.md`: what the paper implements, component by component, and where each piece lives here.
+- `docs/RESULTS.md`: what this implementation measured.
+
+## How it works
+
+The agents talk to each other the way people on a team hand off work. This is
+a real run (`examples/runs/baseball_conversation.md`), the same example as
+Figure 3 of the paper:
+
+```
+🧑 User → Query Analyzer:               How many baseballs are there? (image: baseball.png)
+🔍 Query Analyzer → Action Predictor:   plan: count objects; Object_Detector_Tool, Image_Captioner_Tool ...
+🎯 Action Predictor → Command Generator: Please use Object_Detector_Tool to detect baseballs in baseball.png
+📝 Command Generator → Command Executor: Object_Detector_Tool with [{"image": ".../baseball.png", "labels": ["baseball"]}]
+🛠️ Command Executor → Context Verifier:  20 detections, each with a box and a saved crop
+🤖 Context Verifier → Action Predictor:  Not done yet: the detector can miss objects, verify the count (CONTINUE)
+🎯 Action Predictor → Command Generator: Please use Image_Captioner_Tool to cross-check the count
+🛠️ Command Executor → Context Verifier:  "four blue buckets, each containing five baseballs"
+🤖 Context Verifier → Solution Summarizer: both tools agree (STOP)
+🐙 Solution Summarizer → User:           There are 20 baseballs in the image.
+```
+
+```
+query ─► Query Analyzer ─► ┌─► Action Predictor ─► Command Generator ─► Command Executor ─┐
+         (Planner)         │     (Planner)             (Executor)          (runs the tool)  │
+                           └──────── CONTINUE ◄── Context Verifier (Planner) ◄──────────────┘
+                                                       │ STOP
+                                                       ▼
+                                             Solution Summarizer (Planner) ─► answer
+```
+
+## Setup
+
+```bash
+pip install -r requirements.txt        # or: pip install -e .
+cp .env.example .env                   # then put your key in OPENAI_API_KEY
+```
+
+## Use it
+
+```bash
+# Ask anything. Uses every tool except the Python one, which you add by name.
+python -m tooler solve "How many baseballs are there?" --image data/images/baseball.png
+
+python -m tooler solve "Find the arXiv paper that introduced OctoTools and the average gain it reports over GPT-4o." \
+    --tools all --transcript conversation.md --out run.json
+
+python -m tooler solve "Using the numbers [4, 9, 10, 13], create an expression that equals 24." \
+    --tools Python_Code_Generator_Tool,Generalist_Solution_Generator_Tool --model gpt-4o-mini
+
+python -m tooler tools                 # list tool cards and which tools are available
+```
+
+From Python:
+
+```python
+from tooler import construct_solver
+
+solver = construct_solver(llm_engine_name="gpt-4o", enabled_tools=["all"])
+result = solver.solve("What is the color of the car?", image_path="data/images/car.png")
+print(result["direct_output"])          # concise answer
+print(result["final_output"])           # detailed, step-by-step write-up
+print(result["transcript_markdown"])    # the agents' conversation
+```
+
+`result` also contains `query_analysis`, `memory` (each step's tool, sub-goal,
+command and result), `conversation`, `step_count`, `execution_time` and token
+`usage`.
+
+Main options (`construct_solver` and the CLI): `llm_engine_name` / `--model`
+(default `gpt-4o`, the paper's model), `enabled_tools` / `--tools`,
+`max_steps` (10) and `max_time` (300 s), the paper's budgets,
+`output_types` (`base`, `final`, `direct`), and
+`share_verifier_feedback` / `--share-feedback` (off by default; see the notes).
+
+## Tools
+
+| Tool | Backend | vs. official |
+|---|---|---|
+| Generalist_Solution_Generator_Tool | OpenAI | same (the paper's base tool) |
+| Python_Code_Generator_Tool | OpenAI + local Python process | same; isolated process, must be enabled by name |
+| Image_Captioner_Tool | OpenAI vision | same |
+| Relevant_Patch_Zoomer_Tool | OpenAI vision + Pillow | same |
+| Text_Detector_Tool | OpenAI vision | replaces EasyOCR (approximate boxes) |
+| Object_Detector_Tool | OpenAI vision + Pillow | replaces Grounding DINO (approximate boxes) |
+| Web_Search_Tool | OpenAI web search | replaces Google_Search_Tool (no Google key needed) |
+| Wikipedia_Knowledge_Searcher_Tool | Wikipedia API | same |
+| ArXiv_Paper_Searcher_Tool | arXiv API | same |
+| Pubmed_Search_Tool | NCBI E-utilities | same |
+| Nature_News_Fetcher_Tool | nature.com | same |
+| URL_Text_Extractor_Tool | HTTP | same, and refuses internal addresses |
+
+### Add your own tool
+
+Write a tool card and an `execute` method. The planner and executor pick it up
+from the card; nothing else changes. A full runnable version is in
+`examples/custom_tool.py`:
+
+```python
+from tooler import BaseTool, construct_solver
+
+class Calculator_Tool(BaseTool):
+    def __init__(self):
+        super().__init__(
+            tool_name="Calculator_Tool",
+            tool_description="Evaluates arithmetic expressions.",
+            input_types={"expression": "str - e.g. '(3 + 5) * 2'"},
+            output_type="dict - {'value': number}",
+            demo_commands=[{"command": 'execution = tool.execute(expression="2 ** 10")', "description": "Power"}],
+            user_metadata={"limitation": "Numbers and + - * / ** % only."},
+        )
+
+    def execute(self, expression: str):
+        ...
+
+solver = construct_solver("gpt-4o-mini", ["Calculator_Tool", "Wikipedia_Knowledge_Searcher_Tool"],
+                          extra_tools=[Calculator_Tool])
+```
+
+Tools that need an LLM set `require_llm_engine = True` and receive the solver's
+model as `model_string`. Tools that need a key override `check_available()` to
+return `(False, "reason")` when it is missing; the toolbox then skips them
+instead of failing.
+
+## Reproduce the paper's experiments
+
+Bundled benchmarks: `gameof24`, `medqa`, `mmlu-pro`. Splits follow the paper:
+the first 100 examples are validation, the rest are test.
+
+```bash
+# Methods: zero_shot, cot, octotools, gpt_functions (same tools as octotools)
+python -m tooler bench --task gameof24 --method octotools --n 20 --model gpt-4o-mini --out results/g24_octo
+python -m tooler bench --task gameof24 --method zero_shot --n 20 --model gpt-4o-mini --out results/g24_zs
+
+# OctoTools_base: the generalist tool only
+python -m tooler bench --task medqa --method octotools --tools Generalist_Solution_Generator_Tool --n 20
+
+# Task-specific toolset optimization (Algorithm 1) on the validation split
+python -m tooler optimize --task gameof24 --n 20 --model gpt-4o-mini \
+    --candidates Python_Code_Generator_Tool,Wikipedia_Knowledge_Searcher_Tool,Web_Search_Tool --out results/g24_opt
+```
+
+`--out` saves one JSON file per example (with the full agent conversation) and
+a `summary.json`; rerunning with the same `--out` resumes. Set `TOOLER_CACHE=1`
+to cache LLM calls on disk.
+
+## Tests
+
+```bash
+python -m pytest -q        # offline: a scripted fake LLM, no key or network needed
+```
+
+## Layout
+
+```
+tooler/
+  engine.py            OpenAI engine: text + images, structured outputs, cache, token usage
+  formatters.py        QueryAnalysis, NextStep, ToolCommand, MemoryVerification schemas
+  memory.py            the trajectory s_0..s_T
+  conversation.py      the channel the agents talk on (+ Markdown transcript)
+  toolbox.py           loads tool cards (the paper's planner initialization)
+  agents/planner.py    Query Analyzer, Action Predictor, Context Verifier, Solution Summarizer
+  agents/executor.py   Command Generator, Command Executor
+  solver.py            the loop in Figure 2
+  optimizer.py         toolset optimization (Algorithm 1)
+  baselines.py         zero-shot, CoT, GPT-Functions
+  benchmarks/          data loading, splits, scoring, runner
+  tools/               the tool cards
+data/                  benchmark samples and example images (see THIRD_PARTY_NOTICES.md)
+examples/              custom tool example and saved runs
+```
+
+## Credit
+
+Reimplements OctoTools by Pan Lu, Bowen Chen, Sheng Liu, Rahul Thapa, Joseph
+Boen and James Zou. Prompts and tool-card text follow the official MIT-licensed
+code; benchmark data is CC BY 4.0. See `THIRD_PARTY_NOTICES.md`.
