@@ -26,5 +26,8 @@ tooler = "tooler.cli:main"
 [tool.setuptools.packages.find]
 include = ["tooler*"]
 
+[tool.setuptools.package-data]
+"tooler.benchmarks" = ["data/*.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

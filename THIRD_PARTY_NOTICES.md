@@ -34,7 +34,7 @@ SOFTWARE.
 The example images in `data/images/` (`baseball.png`, `car.png`,
 `english.png`) come from the same repository's tool examples.
 
-## Benchmark data (`data/tasks/`)
+## Benchmark data (`tooler/benchmarks/data/`)
 
 `gameof24.json`, `medqa.json` and `mmlu-pro.json` are copied from the
 OctoTools task files, which are released under the Creative Commons

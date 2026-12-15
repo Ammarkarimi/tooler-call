@@ -13,7 +13,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from .scoring import score_gameof24, score_multiple_choice
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "tasks")
+DATA_DIR = os.getenv("TOOLER_DATA_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"))
 VALIDATION_SIZE = 100
 
 

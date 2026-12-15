@@ -176,7 +176,7 @@ tooler/
   baselines.py         zero-shot, CoT, GPT-Functions
   benchmarks/          data loading, splits, scoring, runner
   tools/               the tool cards
-data/                  benchmark samples and example images (see THIRD_PARTY_NOTICES.md)
+data/images/           example images (benchmark data is in tooler/benchmarks/data/; see THIRD_PARTY_NOTICES.md)
 examples/              custom tool example and saved runs
 ```
 
