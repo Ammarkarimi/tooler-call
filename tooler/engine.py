@@ -143,11 +143,18 @@ class OpenAIEngine:
             kwargs["temperature"] = self.temperature
 
         if response_format is not None:
-            completion = self.client.chat.completions.parse(response_format=response_format, **kwargs)
-            message = completion.choices[0].message
-            result: Any = message.parsed
-            if result is None:  # refusal or unparsable output: fall back to text
-                result = message.content or (message.refusal or "")
+            import openai
+
+            try:
+                completion = self.client.chat.completions.parse(response_format=response_format, **kwargs)
+                message = completion.choices[0].message
+                result: Any = message.parsed
+                if result is None:  # refusal or unparsable output: fall back to text
+                    result = message.content or (message.refusal or "")
+            except (openai.LengthFinishReasonError, openai.ContentFilterFinishReasonError) as exc:
+                # Output was cut off; hand back the partial text so the agents' text parsers can try it.
+                completion = getattr(exc, "completion", None)
+                result = (completion.choices[0].message.content or "") if completion is not None else ""
         else:
             completion = self.client.chat.completions.create(**kwargs)
             result = completion.choices[0].message.content or ""
