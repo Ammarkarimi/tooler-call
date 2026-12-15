@@ -68,7 +68,18 @@ asks for another attempt.
 
 `python -m tooler optimize --task gameof24 --n 6 --model gpt-4o-mini --candidates Python_Code_Generator_Tool,Wikipedia_Knowledge_Searcher_Tool`
 
-Pending: the run is still in progress. Baseline (Stage 1): `Acc(D_base = [Generalist_Solution_Generator_Tool]) = 33.33%` (2/6).
+| Stage | Toolset | Validation accuracy (6 puzzles) | Δ |
+|---|---|---|---|
+| 1 | D_base = Generalist_Solution_Generator_Tool | 33.3% (2/6) | – |
+| 2 | D_base + Python_Code_Generator_Tool | 16.7% (1/6) | −16.7 |
+| 2 | D_base + Wikipedia_Knowledge_Searcher_Tool | 16.7% (1/6) | −16.7 |
+| 3 | **D\* = [Generalist_Solution_Generator_Tool]** | | |
+
+With gpt-4o-mini, adding the Python tool lowered accuracy, so the algorithm
+left it out. That agrees with the benchmark in section 2, where gpt-4o-mini
+did worse with the Python tool than without tools. (The official repository
+enables the Python tool for Game of 24, a choice the paper made with gpt-4o.)
+The three runs used 319 gpt-4o-mini calls and 1.27M input tokens in total.
 
 The algorithm ran end to end (baseline, one run per candidate, selection of
 the tools with Δ > 0). Six validation puzzles are far too few to choose a
