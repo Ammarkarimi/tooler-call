@@ -27,7 +27,7 @@ Every error response, including validation errors, has this body:
 
 | HTTP | `code` examples |
 |---|---|
-| 400 | `bad_request`, `no_api_key`, `unknown_model`, `unknown_tool`, `invalid_image` |
+| 400 | `bad_request`, `no_api_key`, `unknown_model`, `unknown_tool`, `invalid_image`, `not_available` (not offered on this hosting, e.g. jobs on Vercel) |
 | 401 | `unauthorized` (missing/invalid/expired token), `invalid_password`, `invalid_access_code`, `invalid_setup_code` |
 | 403 | `forbidden` (valid token, wrong role) |
 | 404 | `not_found` |
@@ -36,6 +36,7 @@ Every error response, including validation errors, has this body:
 | 422 | `validation_error` (message summarises the first problem) |
 | 429 | `rate_limited` (too many login attempts) |
 | 500 | `internal_error` |
+| 503 | `unavailable` (Vercel deployment without a Blob store) |
 
 ### Authentication
 
@@ -88,8 +89,13 @@ environment/.env; deleting the stored value falls back to the environment.
 ### `GET /api/health` (public)
 
 ```json
-{ "ok": true, "version": "0.1.0" }
+{ "ok": true, "version": "0.1.0", "hosting": { "name": "server", "jobs": true, "max_time": null } }
 ```
+
+`hosting` says where the server runs. `"server"` is `tooler serve`. On Vercel it
+is `{ "name": "vercel", "jobs": false, "max_time": 195 }`: background jobs
+(benchmarks, toolset optimization) are not available, and a run's `max_time`
+is at most `max_time` seconds (the function's time limit minus a margin).
 
 ### `GET /api/config` (public)
 
@@ -446,7 +452,7 @@ CreateJobRequest =
       n: number /* 1..100 */, model?: string, workers?: number, max_steps?: number, max_time?: number }
 ```
 
-→ `201 Job`
+→ `201 Job`, or 400 `not_available` when `hosting.jobs` is false (Vercel).
 
 ```ts
 JobStatus = "queued" | "running" | "completed" | "failed" | "cancelled"

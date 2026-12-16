@@ -96,7 +96,7 @@ class SettingsStore:
         self.hosting = hosting
         self._lock = threading.RLock()
         self._remote_raw: Optional[bytes] = None
-        self._last_refresh = 0.0
+        self._last_refresh = float("-inf")  # time.monotonic() can start near 0 on a new instance
         self._data = self._load()
         self.on_change: List[Callable[[], None]] = []
         for name in SECRET_SPECS:

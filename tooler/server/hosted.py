@@ -26,6 +26,9 @@ from .app import create_app
 from .cloud import BlobRemote, vercel_hosting
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+# One line per HTTP call (every Blob read and write, every OpenAI retry) drowns the useful lines.
+for _noisy in ("httpx", "httpcore", "openai"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 
 STORAGE_MISSING = ("This deployment has no storage. Connect a private Vercel Blob store to the project "
                    "(Storage > Create > Blob, access: private), then redeploy.")

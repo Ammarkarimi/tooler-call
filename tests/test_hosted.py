@@ -143,6 +143,36 @@ def test_a_run_is_visible_on_another_instance(fake_engine, instance, remote):
     assert b.get(f"/api/runs/{run['id']}/transcript.md").status_code == 200
 
 
+class YoungClock:
+    """``time`` as a freshly booted serverless instance sees it: ``monotonic()`` starts near zero."""
+
+    def __init__(self, age: float = 2.0) -> None:
+        self._offset = time.monotonic() - age
+
+    def monotonic(self) -> float:
+        return time.monotonic() - self._offset
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+
+def test_a_new_instance_lists_runs_right_after_it_starts(fake_engine, instance, remote, monkeypatch):
+    fake_engine(scripted())
+    a = instance()
+    set_key(a, setup_admin(a))
+    run = start_run(a)
+    assert wait_for(lambda: settled(a, run["id"]))["status"] == "completed"
+    wait_for(lambda: json.loads(remote.get(f"runs/{run['id']}/run.json") or b"{}").get("status") == "completed")
+    # Real intervals, and a monotonic clock only two seconds old (as on a new Vercel instance).
+    monkeypatch.setattr(runs_mod, "INDEX_INTERVAL", 15.0)
+    monkeypatch.setattr(settings_mod, "REFRESH_INTERVAL", 10.0)
+    monkeypatch.setattr(runs_mod, "time", YoungClock())
+    monkeypatch.setattr(settings_mod, "time", YoungClock())
+    b = instance()
+    listed = b.get("/api/runs").json()
+    assert listed["total"] == 1 and listed["items"][0]["id"] == run["id"]
+
+
 def test_another_instance_follows_a_live_run_and_can_cancel_it(fake_engine, instance):
     gate = threading.Event()
     fake_engine(scripted(gate=gate, stop_after=99))

@@ -94,6 +94,39 @@ npm run dev                            # http://localhost:5173, proxies /api to 
 npm run build                          # writes tooler/server/static/
 ```
 
+### Host it on Vercel
+
+The repository deploys to Vercel as a Python (FastAPI) project: `vercel.json`
+and `[tool.vercel]` in `pyproject.toml` point Vercel at
+`tooler/server/hosted.py`, and the built web apps are served by the same
+function.
+
+1. Import the repository in Vercel (framework preset: FastAPI).
+2. Under **Storage**, create a **Blob** store with **private** access and
+   connect it to the project. Vercel then sets `BLOB_READ_WRITE_TOKEN`.
+   Function instances only have a temporary disk, so settings, keys, runs and
+   uploads live in this store, and every instance sees the same data.
+3. Optional: set `TOOLER_SETUP_CODE` (the admin setup code; else one is
+   created and stored in the Blob store) and `TOOLER_BLOB_PREFIX` (the folder
+   in the store, default `tooler/`; give preview deployments their own, such as
+   `preview/`, so they never touch production data).
+4. Deploy, open `https://<your-app>/admin/setup?code=<setup code>`, choose a
+   password, and add your OpenAI key under **API keys**.
+
+What is different on Vercel:
+
+- A function may run for at most 300 seconds (`maxDuration` in `vercel.json`).
+  Runs are therefore capped at 195 seconds and tool calls at 60 seconds; the
+  admin console shows these limits. A run keeps working after the page that
+  started it closes, and is stopped with a clear message before the time
+  limit. If you change `maxDuration`, set `TOOLER_MAX_DURATION` to match.
+- Benchmarks and toolset optimization take far longer than that, so they are
+  turned off there. Run them on your own machine with `tooler serve` or
+  `tooler benchmark`.
+- The Blob store's free quota (Hobby plan) is ample for settings and run
+  records; images produced by tools count toward it. Deleting a run deletes
+  its files from the store.
+
 ## Command line
 
 ```bash

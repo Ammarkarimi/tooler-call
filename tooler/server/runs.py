@@ -51,6 +51,9 @@ INDEX_INTERVAL = 15.0      # how often the run list is re-read from the store
 CANCEL_POLL = 3.0          # how often the executing instance checks for a cancel request
 DEADLINE_MARGIN = 25.0     # stop a run this long before its function's deadline
 TICK_INTERVAL = 5.0        # housekeeping (heartbeats, deadlines) runs this often
+# "Never happened" for time.monotonic() stamps. Not 0.0: on a freshly started serverless instance the
+# monotonic clock itself can be only a few seconds old, so 0.0 would look like "just now".
+NEVER = float("-inf")
 
 
 class CancelSignal(threading.Event):
@@ -59,7 +62,7 @@ class CancelSignal(threading.Event):
     def __init__(self, remote_check: Optional[Callable[[], bool]] = None) -> None:
         super().__init__()
         self._remote_check = remote_check
-        self._last_check = 0.0
+        self._last_check = NEVER
 
     def is_set(self) -> bool:
         if super().is_set():
@@ -108,9 +111,9 @@ class Run:
     cancel_event: threading.Event = field(default_factory=threading.Event, repr=False, compare=False)
     revision: int = field(default=0, compare=False)
     seen_files: Set[str] = field(default_factory=set, repr=False, compare=False)
-    last_persist: float = field(default=0.0, compare=False)
+    last_persist: float = field(default=NEVER, compare=False)
     owned: bool = field(default=True, compare=False)          # executed by this instance
-    fetched_at: float = field(default=0.0, compare=False)     # last read from the shared store
+    fetched_at: float = field(default=NEVER, compare=False)   # last read from the shared store
     remote_stamp: float = field(default=0.0, compare=False)   # store timestamp of the copy we have
     last_upload: float = field(default=0.0, compare=False)    # last upload to the shared store
     deadline: Optional[float] = field(default=None, compare=False)
@@ -216,7 +219,7 @@ class Uploader:
     def _due(self, now: float) -> Tuple[List[str], float]:
         due, wait = [], TICK_INTERVAL
         for key, (_, _, urgent) in self._pending.items():
-            left = 0.0 if urgent else self._last_put.get(key, 0.0) + REMOTE_INTERVAL - now
+            left = 0.0 if urgent else self._last_put.get(key, NEVER) + REMOTE_INTERVAL - now
             if left <= 0:
                 due.append(key)
             else:
@@ -284,7 +287,7 @@ class RunManager:
         self._shutting_down = False
         self._lock = threading.RLock()
         self._index_lock = threading.Lock()
-        self._index_synced = 0.0
+        self._index_synced = NEVER
         self._subscribers: Dict[str, Set[Tuple[asyncio.AbstractEventLoop, asyncio.Event]]] = {}
         # Agents see absolute paths (they need them); what we store and show uses short labels.
         labels = {}

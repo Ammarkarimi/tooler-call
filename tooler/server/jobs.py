@@ -43,7 +43,7 @@ class Job:
     log: List[str] = field(default_factory=list)
     # Runtime state (not persisted).
     stop_event: threading.Event = field(default_factory=threading.Event, repr=False, compare=False)
-    last_persist: float = field(default=0.0, compare=False)
+    last_persist: float = field(default=float("-inf"), compare=False)
 
     RUNTIME = ("stop_event", "last_persist")
 
