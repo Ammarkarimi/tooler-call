@@ -170,7 +170,7 @@ class RunManager:
     def summary(self, run: Run, pricing: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         pricing = pricing if pricing is not None else self.store.get("pricing")
         return {
-            "id": run.id, "status": run.status, "question": run.question, "image_url": image_url(run.image_id),
+            "id": run.id, "status": run.status, "question": run.question, "image_id": run.image_id, "image_url": image_url(run.image_id),
             "model": run.model, "tools": list(run.tools), "max_steps": run.max_steps, "max_time": run.max_time,
             "source": run.source, "created_at": run.created_at, "started_at": run.started_at,
             "finished_at": run.finished_at, "current_step": run.current_step, "current_role": run.current_role,

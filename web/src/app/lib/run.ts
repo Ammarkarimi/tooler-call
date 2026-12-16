@@ -70,13 +70,14 @@ export function groupMessages(messages: RunMessage[]): MessageGroup[] {
 }
 
 /** The role expected to speak next, while the run is active. */
-export function nextRole(status: RunStatus, messages: RunMessage[]): string | null {
-  if (status === "queued") return null;
+export function nextRole(status: RunStatus, messages: RunMessage[], maxSteps = Infinity): string | null {
   if (status !== "running") return null;
   const last = messages[messages.length - 1];
   if (!last) return "Query Analyzer";
   if (last.kind === "direct_output" || last.kind === "error" || last.kind === "cancelled") return null;
   if (last.kind === "final_output") return "Solution Summarizer";
+  // With the step budget used up the summarizer answers, even after a CONTINUE.
+  if (last.kind === "verification" && last.step >= maxSteps) return "Solution Summarizer";
   if (PIPELINE.includes(last.recipient)) return last.recipient;
   if (last.sender === "User") return "Query Analyzer";
   return null;

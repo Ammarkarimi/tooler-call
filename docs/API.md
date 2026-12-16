@@ -206,6 +206,7 @@ RunSummary {
   id: string
   status: RunStatus
   question: string
+  image_id: string | null          // the upload or example id the run used (reusable in POST /api/runs)
   image_url: string | null
   model: string
   tools: string[]

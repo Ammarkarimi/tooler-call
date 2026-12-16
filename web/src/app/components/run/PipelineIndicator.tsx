@@ -16,7 +16,9 @@ function activity(run: RunDetail, active: string | null): string {
     case "queued":
       return "Waiting in the queue for a free worker…";
     case "completed":
-      return `Finished after ${run.step_count} step${run.step_count === 1 ? "" : "s"}.`;
+      return run.step_count >= run.max_steps
+        ? `Finished after ${run.step_count} steps — the step budget ran out, so the summarizer answered with what it had.`
+        : `Finished after ${run.step_count} step${run.step_count === 1 ? "" : "s"}.`;
     case "failed":
       return run.current_step > 0 ? `Stopped with an error during step ${run.current_step}.` : "Stopped with an error.";
     case "cancelled":
@@ -34,7 +36,9 @@ function activity(run: RunDetail, active: string | null): string {
     case "Context Verifier":
       return "Context Verifier is checking whether the evidence is enough…";
     case "Solution Summarizer":
-      return "Solution Summarizer is writing the answer…";
+      return run.current_step >= run.max_steps
+        ? "Step budget reached — Solution Summarizer is writing the answer…"
+        : "Solution Summarizer is writing the answer…";
     default:
       return "Working…";
   }
@@ -43,7 +47,7 @@ function activity(run: RunDetail, active: string | null): string {
 export function PipelineIndicator({ run, stream }: { run: RunDetail; stream: StreamState }) {
   const running = run.status === "running";
   // The role working right now is the recipient of the latest message (current_role spoke last).
-  const working = nextRole(run.status, run.messages) ?? (running && !run.messages.length ? "Query Analyzer" : null);
+  const working = nextRole(run.status, run.messages, run.max_steps) ?? (running && !run.messages.length ? "Query Analyzer" : null);
 
   // Which roles have spoken in the current step.
   const step = run.current_step;

@@ -109,7 +109,7 @@ export function TeamChat({ run, initialLastIndex, openImages }: { run: RunDetail
   const messages = run.messages;
   const groups = useMemo(() => groupMessages(messages), [messages]);
   const active = isActive(run.status);
-  const next = nextRole(run.status, messages);
+  const next = nextRole(run.status, messages, run.max_steps);
   const { endRef, unseen, showJump, scrollToEnd } = useStickToBottom(messages.length, next, active);
   const startTs = messages[0]?.timestamp ?? 0;
   const latest = messages[messages.length - 1];

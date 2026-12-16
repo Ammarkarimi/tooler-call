@@ -61,6 +61,11 @@ export function onUnauthorized(handler: ((error: ApiError) => void) | null): voi
   unauthorizedHandler = handler;
 }
 
+/** Report a 401 seen outside `request()` (the event stream uses this). */
+export function notifyUnauthorized(error: ApiError): void {
+  unauthorizedHandler?.(error);
+}
+
 function read(key: string): string | null {
   try {
     return localStorage.getItem(key);
@@ -123,7 +128,7 @@ export async function request<T>(method: string, path: string, body?: Body, init
   let response: Response;
   try {
     response = await fetch(path, { ...init, method, headers, body: payload });
-  } catch (err) {
+  } catch {
     throw new ApiError(0, "network_error", "Cannot reach the Tooler server. Is it running?");
   }
   if (response.status === 204) return undefined as T;
@@ -138,6 +143,10 @@ export async function request<T>(method: string, path: string, body?: Body, init
   }
   if (!response.ok) {
     const err = (data as ApiErrorBody | null)?.error;
+    if (!err && [502, 503, 504].includes(response.status)) {
+      // A proxy (e.g. the Vite dev server) answered because the Tooler server is down.
+      throw new ApiError(0, "network_error", "Cannot reach the Tooler server. Is it running?");
+    }
     const error = new ApiError(
       response.status,
       err?.code ?? "http_error",

@@ -4,7 +4,7 @@ import { Ban, CircleCheck, ImageIcon, Repeat, TriangleAlert } from "lucide-react
 import type { ReactNode } from "react";
 import { withToken } from "@shared/api";
 import { compactJson } from "../../lib/json";
-import { Markdown } from "@shared/Markdown";
+import { RichText as Markdown } from "../RichText";
 import type { RunDetail, RunMessage } from "@shared/types";
 import {
   emphasizeLabels,

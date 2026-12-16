@@ -2,7 +2,7 @@ import { Ban, Copy, Download, FileJson, FileText, RotateCcw } from "lucide-react
 import { useState, type ReactNode } from "react";
 import { ApiError, api, withToken } from "@shared/api";
 import { formatCost, formatDateTime, formatDuration, formatTokens } from "@shared/format";
-import { Markdown } from "@shared/Markdown";
+import { RichText as Markdown } from "../RichText";
 import type { RunDetail, RunSummary } from "@shared/types";
 import { useCopy } from "../../hooks/useCopy";
 import { answerText, emphasizeLabels, isActive, queryAnalysis, usedTools } from "../../lib/run";

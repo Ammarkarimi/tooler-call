@@ -1,7 +1,7 @@
 // Live run events over Server-Sent Events, read with fetch() so the auth header
 // can be sent. Reconnects with `after=<last index>` until the run is done.
 
-import { tokens } from "./api";
+import { ApiError, notifyUnauthorized, tokens } from "./api";
 import type { RunMessage, RunSummary } from "./types";
 
 export interface RunEventHandlers {
@@ -63,6 +63,9 @@ export function streamRunEvents(runId: string, handlers: RunEventHandlers, optio
         if (!response.ok || !response.body) {
           const err = new Error(`Event stream failed (HTTP ${response.status})`);
           handlers.onError?.(err);
+          if (response.status === 401) {
+            notifyUnauthorized(new ApiError(401, "unauthorized", "Please sign in again."));
+          }
           if (response.status === 401 || response.status === 403 || response.status === 404) return;
           throw err;
         }

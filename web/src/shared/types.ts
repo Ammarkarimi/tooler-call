@@ -39,6 +39,8 @@ export interface ToolSummary {
   load_with_all: boolean;
   requires_llm: boolean;
   accepts_image: boolean;
+  /** The admin turned this tool off for runs (it is then also `available: false`). */
+  disabled_by_admin: boolean;
 }
 
 export interface ToolCard extends ToolSummary {
@@ -106,6 +108,7 @@ export interface RunSummary {
   id: string;
   status: RunStatus;
   question: string;
+  image_id: string | null;
   image_url: string | null;
   model: string;
   tools: string[];
@@ -219,6 +222,8 @@ export interface AdminSettings {
   default_model: string;
   allowed_models: string[];
   default_tools: string[];
+  /** Tools runs may not use; the admin can still try them and use them in jobs. */
+  disabled_tools: string[];
   max_steps_default: number;
   max_steps_cap: number;
   max_time_default: number;

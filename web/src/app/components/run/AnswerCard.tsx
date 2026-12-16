@@ -1,8 +1,8 @@
 import { Ban, ChevronDown, CircleCheck, RotateCcw, Sparkles, TriangleAlert } from "lucide-react";
-import { Markdown } from "@shared/Markdown";
+import { RichText as Markdown } from "../RichText";
 import type { RunDetail } from "@shared/types";
 import { answerText, detailedAnswer } from "../../lib/run";
-import { CopyButton } from "../ui";
+import { Clamp, CopyButton } from "../ui";
 
 export function AnswerCard({ run, onAskAgain }: { run: RunDetail; onAskAgain: () => void }) {
   const answer = answerText(run);
@@ -61,7 +61,9 @@ export function AnswerCard({ run, onAskAgain }: { run: RunDetail; onAskAgain: ()
         </h2>
         <CopyButton text={answer} label="Copy answer" />
       </div>
-      <Markdown className="answer-body">{answer}</Markdown>
+      <Clamp maxHeight={460} watch={answer} moreLabel="Show the whole answer">
+        <Markdown className="answer-body">{answer}</Markdown>
+      </Clamp>
       {detailed && detailed !== answer && (
         <details className="answer-details">
           <summary>

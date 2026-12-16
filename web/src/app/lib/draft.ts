@@ -44,7 +44,7 @@ export function saveDraft(value: ComposerValue): void {
 }
 
 export function draftFromRun(run: RunSummary): ComposerDraft {
-  const id = imageIdFromUrl(run.image_url);
+  const id = run.image_id ?? imageIdFromUrl(run.image_url);
   return {
     question: run.question,
     image: id && run.image_url ? { id, url: run.image_url } : null,
