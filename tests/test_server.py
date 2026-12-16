@@ -193,7 +193,7 @@ def test_health_config_and_tools(client):
     assert tools["Python_Code_Generator_Tool"]["load_with_all"] is False
     assert "Python_Code_Generator_Tool" not in config["default_tools"]
     assert set(tools["Multiplier_Tool"]) == {"name", "description", "available", "unavailable_reason",
-                                             "load_with_all", "requires_llm", "accepts_image"}
+                                             "load_with_all", "requires_llm", "accepts_image", "disabled_by_admin"}
 
     cards = {c["name"]: c for c in client.get("/api/tools").json()}
     card = cards["Multiplier_Tool"]
@@ -746,6 +746,32 @@ def test_admin_tool_runner(client, admin):
                          json={"arguments": {"prompt": "hi"}}, headers=admin)
     assert no_key.json()["error"]["code"] == "no_api_key"
     assert client.get("/api/admin/tool-runs/..%2F..%2Fsettings.json/files/x?token=" + token).status_code == 404
+
+
+def test_admin_can_turn_tools_off_for_web_runs(fake_engine, client, with_key):
+    # The Python tool runs model-written code on the server, so it starts switched off.
+    config = client.get("/api/config").json()
+    python = next(t for t in config["tools"] if t["name"] == "Python_Code_Generator_Tool")
+    assert python["available"] is False and python["disabled_by_admin"] is True
+    assert python["unavailable_reason"] == "Turned off by the admin"
+    examples = client.get("/api/examples").json()
+    assert all("Python_Code_Generator_Tool" not in (e["tools"] or []) for e in examples)
+    assert client.get("/api/admin/settings", headers=with_key).json()["disabled_tools"] == ["Python_Code_Generator_Tool"]
+
+    fake_engine(scripted())
+    response = client.patch("/api/admin/settings", json={"disabled_tools": ["Multiplier_Tool"]}, headers=with_key)
+    assert response.status_code == 200 and response.json()["disabled_tools"] == ["Multiplier_Tool"]
+    refused = client.post("/api/runs", json={"question": "2 * 3?", "tools": ["Multiplier_Tool"]})
+    assert refused.status_code == 400 and refused.json()["error"]["code"] == "unknown_tool"
+    # The admin can still try the tool by hand.
+    tried = client.post("/api/admin/tools/Multiplier_Tool/run", json={"arguments": {"a": 2, "b": 3}}, headers=with_key)
+    assert tried.json()["result"] == 6
+
+    assert client.patch("/api/admin/settings", json={"disabled_tools": ["Nope_Tool"]},
+                        headers=with_key).json()["error"]["code"] == "unknown_tool"
+    client.patch("/api/admin/settings", json={"disabled_tools": []}, headers=with_key)
+    run = start_run(client)
+    assert wait_for(lambda: finished(client, run["id"]))["status"] == "completed"
 
 
 def test_benchmark_job_and_usage_report(fake_engine, client, with_key):

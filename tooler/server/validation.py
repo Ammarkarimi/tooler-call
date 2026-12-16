@@ -28,13 +28,13 @@ def resolve_model(model: Optional[str], cfg: Dict[str, Any]) -> str:
     return model
 
 
-def resolve_tools(names: List[str], catalog: ToolCatalog) -> List[str]:
-    """Every name must be a known, available tool."""
+def resolve_tools(names: List[str], catalog: ToolCatalog, respect_disabled: bool = True) -> List[str]:
+    """Every name must be a known, available tool (and not turned off by the admin, for web runs)."""
     tools = unique(name.strip() for name in names if isinstance(name, str) and name.strip())
     if not tools:
         raise ApiError(400, "bad_request", "Choose at least one tool.")
     for name in tools:
-        available, reason = catalog.availability(name)
+        available, reason = catalog.availability(name, respect_disabled)
         if not available:
             message = f"Unknown tool: {name}" if reason == "unknown tool" else f"{name} is not available: {reason}"
             raise ApiError(400, "unknown_tool", message)

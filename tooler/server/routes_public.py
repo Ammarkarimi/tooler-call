@@ -70,8 +70,8 @@ def tools(ctx: ServerContext = Depends(get_ctx)) -> Any:
 
 
 @router.get("/api/examples", dependencies=[Depends(require_user)])
-def examples() -> Any:
-    return example_list()
+def examples(ctx: ServerContext = Depends(get_ctx)) -> Any:
+    return example_list(lambda name: ctx.catalog.availability(name)[0])
 
 
 @router.get("/api/examples/{image_id}/image", dependencies=[Depends(require_user_q)])

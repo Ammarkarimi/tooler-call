@@ -149,6 +149,7 @@ class SettingsPatch(BaseModel):
     default_model: Optional[str] = Field(None, min_length=1, max_length=200)
     allowed_models: Optional[List[Annotated[str, Field(min_length=1, max_length=200)]]] = Field(None, max_length=100)
     default_tools: Optional[List[str]] = Field(None, max_length=100)
+    disabled_tools: Optional[List[str]] = Field(None, max_length=100)
     max_steps_default: Optional[int] = Field(None, ge=1, le=50)
     max_steps_cap: Optional[int] = Field(None, ge=1, le=50)
     max_time_default: Optional[int] = Field(None, ge=10, le=3600)
@@ -188,7 +189,7 @@ def run_tool(name: str, body: ToolRunRequest, ctx: ServerContext = Depends(get_c
     cls = registered_tools().get(name)
     if cls is None:
         raise not_found(f"Unknown tool: {name}")
-    available, reason = ctx.catalog.availability(name)
+    available, reason = ctx.catalog.availability(name, respect_disabled=False)
     if not available:
         raise ApiError(400, "unknown_tool", f"{name} is not available: {reason}")
     if getattr(cls, "require_llm_engine", False):
@@ -322,10 +323,10 @@ def create_job(body: Dict[str, Any] = Body(...), ctx: ServerContext = Depends(ge
     }
     if isinstance(req, BenchmarkJobRequest):
         tools = req.tools if req.tools else benchmarks.TASKS[req.task].official_tools
-        params.update({"method": req.method, "split": req.split, "tools": resolve_tools(tools, ctx.catalog)})
+        params.update({"method": req.method, "split": req.split, "tools": resolve_tools(tools, ctx.catalog, respect_disabled=False)})
     else:
-        base = resolve_tools(req.base_tools or ["Generalist_Solution_Generator_Tool"], ctx.catalog)
-        candidates = [t for t in resolve_tools(req.candidates, ctx.catalog) if t not in base]
+        base = resolve_tools(req.base_tools or ["Generalist_Solution_Generator_Tool"], ctx.catalog, respect_disabled=False)
+        candidates = [t for t in resolve_tools(req.candidates, ctx.catalog, respect_disabled=False) if t not in base]
         if not candidates:
             raise ApiError(400, "bad_request", "Choose at least one candidate tool that is not in the base toolset.")
         params.update({"base_tools": base, "candidates": candidates})

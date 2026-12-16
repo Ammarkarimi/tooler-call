@@ -42,13 +42,19 @@ LIMIT_RANGES = {
     "max_time_cap": (10, 3600), "tool_timeout": (5, 600), "max_concurrent_runs": (1, 16),
 }
 
-CONFIG_KEYS = ("app_name", "default_model", "allowed_models", "default_tools", "max_steps_default", "max_steps_cap",
+CONFIG_KEYS = ("app_name", "default_model", "allowed_models", "default_tools", "disabled_tools", "max_steps_default",
+               "max_steps_cap",
                "max_time_default", "max_time_cap", "tool_timeout", "max_concurrent_runs", "share_verifier_feedback",
                "user_access", "pricing")
 
 
 def default_tool_names() -> List[str]:
     return [name for name, cls in registered_tools().items() if getattr(cls, "load_with_all", True)]
+
+
+# Off for web runs until the admin turns it on: it runs model-written code on the
+# server, which can read any file the server can (including settings.json).
+DEFAULT_DISABLED_TOOLS = ["Python_Code_Generator_Tool"]
 
 
 def price_for(model: str, pricing: Dict[str, Dict[str, float]]) -> Optional[Dict[str, float]]:
@@ -105,6 +111,7 @@ class SettingsStore:
             "default_model": default_model,
             "allowed_models": unique(DEFAULT_ALLOWED_MODELS + [default_model]),
             "default_tools": default_tool_names(),
+            "disabled_tools": [t for t in DEFAULT_DISABLED_TOOLS if t in registered_tools()],
             "max_steps_default": 10,
             "max_steps_cap": 20,
             "max_time_default": 300,
@@ -146,6 +153,7 @@ class SettingsStore:
             merged["allowed_models"] = unique(m.strip() for m in merged["allowed_models"] if m and m.strip())
             merged["default_model"] = str(merged["default_model"]).strip()
             merged["default_tools"] = unique(t.strip() for t in merged["default_tools"] if t and t.strip())
+            merged["disabled_tools"] = unique(t.strip() for t in merged["disabled_tools"] if t and t.strip())
             merged["app_name"] = str(merged["app_name"]).strip()
             self._validate(merged, access_code)
             for key in CONFIG_KEYS:
@@ -170,7 +178,7 @@ class SettingsStore:
         if cfg["default_model"] not in cfg["allowed_models"]:
             raise invalid(f"default_model '{cfg['default_model']}' must be one of allowed_models.")
         known = registered_tools()
-        unknown = [t for t in cfg["default_tools"] if t not in known]
+        unknown = [t for t in cfg["default_tools"] + cfg["disabled_tools"] if t not in known]
         if unknown:
             raise ApiError(400, "unknown_tool", f"Unknown tool: {unknown[0]}")
         for key, (low, high) in LIMIT_RANGES.items():

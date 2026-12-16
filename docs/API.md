@@ -110,12 +110,16 @@ PublicConfig {
   share_verifier_feedback: boolean // default for the extension flag
 }
 ToolSummary { name, description, available: boolean, unavailable_reason: string|null,
-              load_with_all: boolean, requires_llm: boolean, accepts_image: boolean }
+              load_with_all: boolean, requires_llm: boolean, accepts_image: boolean,
+              disabled_by_admin: boolean }
 Limits { max_steps_default: number, max_steps_cap: number,
          max_time_default: number, max_time_cap: number }
 ```
 
 `accepts_image` is true when the tool card's `input_types` has an `image` key.
+A tool in the admin's `disabled_tools` has `available: false`,
+`disabled_by_admin: true` and `unavailable_reason: "Turned off by the admin"`;
+runs cannot use it.
 
 ### `POST /api/auth/user` (public)
 
@@ -151,6 +155,8 @@ Bundled examples include the paper's baseball counting image
 (`image_id: "example-baseball"`), plus text tasks (Game of 24, an arXiv/Wikipedia
 lookup, a medical question, a quick calculation with the Python tool). `image_id`
 values starting with `example-` can be passed straight to `POST /api/runs`.
+An example's `tools` leaves out tools that are unavailable right now (for
+instance turned off by the admin); `null` means "use the defaults".
 
 ### `GET /api/examples/{image_id}/image` (user, `?token=` allowed)
 
@@ -367,6 +373,9 @@ AdminSettings {
   default_model: string            // must be in allowed_models
   allowed_models: string[]         // non-empty
   default_tools: string[]          // known tool names
+  disabled_tools: string[]         // tools runs may not use (admin "try it" and jobs still can);
+                                   // default ["Python_Code_Generator_Tool"]: it runs model-written code on
+                                   // the server, which can read any file the server can
   max_steps_default: number        // paper: 10
   max_steps_cap: number            // 1..50
   max_time_default: number         // paper: 300 (seconds)
@@ -387,7 +396,9 @@ Defaults: `default_model` = `TOOLER_MODEL` env or `gpt-4o`; `allowed_models` =
 
 ### `POST /api/admin/tools/{name}/run` (admin)
 
-Runs one tool directly, outside the agent loop — the "try it" button.
+Runs one tool directly, outside the agent loop — the "try it" button. Works
+for tools in `disabled_tools` too. Output images are served from
+`GET /api/admin/tool-runs/{id}/files/{path}` (admin, `?token=` allowed).
 
 Body `{ "arguments": { ... }, "image_id": "optional upload or example id", "model": "optional" }`.
 If `image_id` is given, `arguments.image` is set to that image's path.

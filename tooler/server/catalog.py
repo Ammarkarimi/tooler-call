@@ -3,16 +3,25 @@
 from __future__ import annotations
 
 import threading
-from typing import Any, Dict, List, Optional, Tuple, Type
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Type
 
 from ..tools.base import BaseTool
 from ..toolbox import registered_tools
 
 
-class ToolCatalog:
-    """Reads (and caches) every registered tool's card; availability is checked live."""
+DISABLED_REASON = "Turned off by the admin"
 
-    def __init__(self) -> None:
+
+class ToolCatalog:
+    """Reads (and caches) every registered tool's card; availability is checked live.
+
+    ``disabled`` returns the tools the admin turned off for web runs; they are
+    reported as unavailable unless ``respect_disabled=False`` (admin-only uses
+    such as trying a tool or running a benchmark).
+    """
+
+    def __init__(self, disabled: Optional[Callable[[], Iterable[str]]] = None) -> None:
+        self._disabled = disabled or (lambda: ())
         self._cards: Dict[Type[BaseTool], Tuple[Optional[Dict[str, Any]], Optional[str]]] = {}
         self._lock = threading.Lock()
 
@@ -26,10 +35,15 @@ class ToolCatalog:
                     self._cards[cls] = (None, f"failed to initialize: {type(exc).__name__}: {exc}")
             return self._cards[cls]
 
-    def availability(self, name: str) -> Tuple[bool, Optional[str]]:
+    def is_disabled(self, name: str) -> bool:
+        return name in set(self._disabled())
+
+    def availability(self, name: str, respect_disabled: bool = True) -> Tuple[bool, Optional[str]]:
         cls = registered_tools().get(name)
         if cls is None:
             return False, "unknown tool"
+        if respect_disabled and self.is_disabled(name):
+            return False, DISABLED_REASON
         card, error = self._card(cls)
         if card is None:
             return False, error
@@ -51,6 +65,7 @@ class ToolCatalog:
             "load_with_all": bool(getattr(cls, "load_with_all", True)),
             "requires_llm": bool(getattr(cls, "require_llm_engine", False)),
             "accepts_image": isinstance(input_types, dict) and "image" in input_types,
+            "disabled_by_admin": self.is_disabled(name),
         }
 
     def summaries(self) -> List[Dict[str, Any]]:

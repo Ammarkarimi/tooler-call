@@ -7,7 +7,7 @@ import os
 import re
 import warnings
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from .errors import ApiError
 from .storage import ensure_dir, is_hex_id, new_id, now_iso, read_json, write_atomic, write_json
@@ -46,15 +46,17 @@ EXAMPLES: List[Dict[str, Any]] = [
 ]
 
 
-def example_list() -> List[Dict[str, Any]]:
+def example_list(usable: Optional[Callable[[str], bool]] = None) -> List[Dict[str, Any]]:
+    """The examples; suggested tools the server cannot use right now (``usable`` false) are left out."""
     result = []
     for example in EXAMPLES:
         image_id = example["image_id"]
+        tools = [t for t in example["tools"] or [] if usable is None or usable(t)]
         result.append({
             "id": example["id"], "title": example["title"], "question": example["question"],
             "category": example["category"], "image_id": image_id,
             "image_url": f"/api/examples/{image_id}/image" if image_id else None,
-            "tools": list(example["tools"]) if example["tools"] else None,
+            "tools": tools or None,
         })
     return result
 
