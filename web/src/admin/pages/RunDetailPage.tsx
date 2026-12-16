@@ -76,6 +76,8 @@ function StepCard({ index, action, files }: { index: number; action: MemoryActio
 function analysisMarkdown(text: string): string {
   return text
     .replace(/^(Concise Summary|Required Skills|Relevant Tools|Additional Considerations):/gm, "**$1:**")
+    // Models often run a numbered list together on one line ("…accurately. 2. Object…").
+    .replace(/([.!?)])[ \t]+(\d{1,2})\.[ \t]+(?=[A-Z_*])/g, "$1\n$2. ")
     .replace(/([^\n])\n(?!\n)/g, "$1  \n");
 }
 

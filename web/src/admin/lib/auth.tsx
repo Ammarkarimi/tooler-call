@@ -32,6 +32,14 @@ export function rememberReturnTo(path: string | null): void {
   }
 }
 
+export function peekReturnTo(): string | null {
+  try {
+    return sessionStorage.getItem(RETURN_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export function takeReturnTo(): string | null {
   try {
     const value = sessionStorage.getItem(RETURN_KEY);

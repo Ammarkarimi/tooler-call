@@ -1,10 +1,10 @@
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
-import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { ArrowRight, Info, KeyRound, LoaderCircle, Lock, Moon, ServerCrash, Sun, Terminal, TriangleAlert } from "lucide-react";
 import { ApiError } from "@shared/api";
 import { BrandMark } from "../components/Layout";
 import { PasswordInput } from "../components/ui";
-import { rememberReturnTo, takeReturnTo, useAuth } from "../lib/auth";
+import { peekReturnTo, rememberReturnTo, takeReturnTo, useAuth } from "../lib/auth";
 import { errorMessage } from "../lib/errors";
 import { useDocumentTitle } from "../lib/hooks";
 import { useTheme } from "../lib/theme";
@@ -89,7 +89,6 @@ export function SetupPage() {
   useDocumentTitle("First-run setup");
   const { phase, setup } = useAuth();
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const [code, setCode] = useState(params.get("code") ?? "");
   const [password, setPassword] = useState("");
   const [confirmPw, setConfirmPw] = useState("");
@@ -97,8 +96,11 @@ export function SetupPage() {
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   const ids = { code: useId(), pw: useId(), confirm: useId(), strength: useId() };
+  const justSetUp = useRef(false);
 
-  if (phase === "authed") return <Navigate to="/" replace />;
+  // Navigation after a successful setup happens here, not in submit(): the auth
+  // state update and a router navigation can commit in either order.
+  if (phase === "authed") return <Navigate to={justSetUp.current ? "/onboarding" : "/"} replace />;
   if (phase === "anonymous") return <Navigate to="/login" replace />;
 
   const mismatch = confirmPw.length > 0 && confirmPw !== password;
@@ -110,10 +112,11 @@ export function SetupPage() {
     if (!valid) return;
     setBusy(true);
     setError(null);
+    justSetUp.current = true;
     try {
       await setup(code.trim(), password);
-      navigate("/onboarding", { replace: true });
     } catch (err) {
+      justSetUp.current = false;
       if (err instanceof ApiError && err.status === 409) setError("Setup was already completed. Sign in with the admin password.");
       else setError(errorMessage(err));
     } finally {
@@ -196,10 +199,18 @@ export function SetupPage() {
   );
 }
 
+/** Sends a freshly signed-in admin back to the page they were on. */
+function ReturnRedirect() {
+  const [target] = useState(() => peekReturnTo() ?? "/");
+  useEffect(() => {
+    takeReturnTo();
+  }, []);
+  return <Navigate to={target} replace />;
+}
+
 export function LoginPage() {
   useDocumentTitle("Sign in");
   const { phase, status, login, notice } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -212,7 +223,7 @@ export function LoginPage() {
   }, [from]);
 
   if (phase === "setup") return <Navigate to={`/setup${location.search}`} replace />;
-  if (phase === "authed") return <Navigate to={takeReturnTo() ?? "/"} replace />;
+  if (phase === "authed") return <ReturnRedirect />;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -220,8 +231,7 @@ export function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      await login(password);
-      navigate(takeReturnTo() ?? "/", { replace: true });
+      await login(password); // the re-render with phase "authed" redirects
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         setError({ kind: "warning", text: "Too many failed attempts. Wait a minute before trying again." });

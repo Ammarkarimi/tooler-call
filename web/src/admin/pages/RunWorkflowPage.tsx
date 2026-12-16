@@ -269,7 +269,7 @@ export function RunWorkflowPage() {
           </div>
         </form>
 
-        <div className="run-side">
+        <div className={runId ? "run-side run-side-active" : "run-side"}>
           {runId ? <LiveConsole key={runId} runId={runId} initial={started?.id === runId ? started : null} /> : <HowItWorks />}
         </div>
       </div>

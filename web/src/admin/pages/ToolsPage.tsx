@@ -166,7 +166,7 @@ function TryIt({ tool, examples, models, defaultModel }: { tool: ToolCard; examp
             {result.ok && <CopyButton text={resultText} />}
           </div>
           {result.error && <div className="alert alert-danger small">{result.error}</div>}
-          {result.ok && <pre className="code-block tryit-output">{resultText}</pre>}
+          {result.ok && <pre className="code-block tryit-output">{readableJson(resultText)}</pre>}
           {result.files.length > 0 && (
             <div className="log-files">
               {result.files.map((url) => (
@@ -301,6 +301,11 @@ function ToolItem({
 }
 
 type Filter = "all" | "available" | "default";
+
+/** For display only: show newlines inside JSON strings as real line breaks (Copy keeps valid JSON). */
+function readableJson(text: string): string {
+  return text.replace(/\\n/g, "\n").replace(/\\t/g, "  ");
+}
 
 export function ToolsPage() {
   useDocumentTitle("Tools");

@@ -41,12 +41,28 @@ function fmt(v: unknown): string {
 }
 
 /** A record whose values are flat objects, e.g. {tool: {accuracy, delta}} → a small table. */
+const KEY_LABELS: Record<string, string> = {
+  n: "Examples",
+  max_steps: "Max steps",
+  max_time: "Time budget (s)",
+  base_tools: "Base tools",
+  prompt_tokens: "Input",
+  completion_tokens: "Output",
+  cost_usd: "Cost",
+  seconds: "Seconds",
+};
+
+function keyLabel(key: string): string {
+  const label = KEY_LABELS[key] ?? key.replace(/_/g, " ");
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
 function RecordTable({ name, record }: { name: string; record: Record<string, Record<string, unknown>> }) {
   const rows = Object.entries(record);
   const cols = Array.from(new Set(rows.flatMap(([, v]) => Object.keys(v))));
   return (
     <div>
-      <div className="step-label">{name.replace(/_/g, " ")}</div>
+      <div className="step-label">{keyLabel(name)}</div>
       <div className="table-wrap summary-table">
         <table className="table table-compact">
           <thead>
@@ -54,7 +70,7 @@ function RecordTable({ name, record }: { name: string; record: Record<string, Re
               <th />
               {cols.map((c) => (
                 <th key={c} className="num">
-                  {c.replace(/_/g, " ")}
+                  {keyLabel(c)}
                 </th>
               ))}
             </tr>
@@ -79,8 +95,11 @@ function RecordTable({ name, record }: { name: string; record: Record<string, Re
   );
 }
 
-function SummaryView({ summary }: { summary: Record<string, unknown> }) {
-  const entries = Object.entries(summary);
+/** Generic view of a job summary; skips values already shown under Parameters. */
+function SummaryView({ summary, params }: { summary: Record<string, unknown>; params: Record<string, unknown> }) {
+  const entries = Object.entries(summary).filter(
+    ([k, v]) => !(k in params && JSON.stringify(params[k]) === JSON.stringify(v)),
+  );
   const simple = entries.filter(([, v]) => isPrimitive(v) || (Array.isArray(v) && v.every(isPrimitive)));
   const tables = entries.filter(
     ([, v]) =>
@@ -93,8 +112,12 @@ function SummaryView({ summary }: { summary: Record<string, unknown> }) {
       {simple.length > 0 && (
         <KeyValue
           items={simple.map(([k, v]) => ({
-            label: k.replace(/_/g, " "),
-            value: Array.isArray(v) ? <ParamValue value={v} /> : <span className="mono small">{fmt(v)}</span>,
+            label: keyLabel(k),
+            value: Array.isArray(v) ? (
+              <ParamValue value={v} />
+            ) : (
+              <span className="mono small">{/accuracy/i.test(k) && typeof v === "number" ? `${fmt(v)}%` : fmt(v)}</span>
+            ),
           }))}
         />
       )}
@@ -318,7 +341,7 @@ export function JobDetailPage() {
                   ...(data.kind === "benchmark" ? [{ label: "Method", value: methodLabel(p.method) }] : []),
                   ...Object.entries(p)
                     .filter(([k]) => !["task", "method", "kind"].includes(k))
-                    .map(([k, v]) => ({ label: k.replace(/_/g, " "), value: <ParamValue value={v} /> })),
+                    .map(([k, v]) => ({ label: keyLabel(k), value: <ParamValue value={v} /> })),
                   { label: "Created", value: formatDateTime(data.created_at) },
                   { label: "Finished", value: formatDateTime(data.finished_at) },
                 ]}
@@ -331,7 +354,7 @@ export function JobDetailPage() {
                 <h3>{data.kind === "optimize" ? "Optimizer report" : "Summary"}</h3>
               </div>
               <div className="card-body">
-                <SummaryView summary={data.summary} />
+                <SummaryView summary={data.summary} params={p} />
               </div>
             </section>
           )}
