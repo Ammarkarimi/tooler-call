@@ -14,6 +14,7 @@ code. This implementation follows the current official design.
 from __future__ import annotations
 
 import concurrent.futures
+import contextvars
 import inspect
 import json
 import math
@@ -170,7 +171,8 @@ class CommandExecutor(Agent):
 
     def _call_with_timeout(self, tool: Any, arguments: dict) -> Any:
         pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-        future = pool.submit(tool.execute, **arguments)
+        # Copy the context so per-run usage tracking sees LLM calls made by tools.
+        future = pool.submit(contextvars.copy_context().run, tool.execute, **arguments)
         try:
             return future.result(timeout=self.max_time)
         except concurrent.futures.TimeoutError:

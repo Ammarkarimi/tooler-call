@@ -11,11 +11,11 @@ Quick start::
 from .conversation import Conversation, Message
 from .engine import USAGE, OpenAIEngine, create_llm_engine, set_engine_factory
 from .memory import Memory
-from .solver import Solver, construct_solver, save_result
+from .solver import SolveCancelled, Solver, construct_solver, save_result
 from .toolbox import Toolbox, register_tool
 from .tools.base import BaseTool
 
 __version__ = "0.1.0"
 
-__all__ = ["construct_solver", "Solver", "save_result", "Toolbox", "register_tool", "BaseTool", "Memory",
+__all__ = ["construct_solver", "Solver", "SolveCancelled", "save_result", "Toolbox", "register_tool", "BaseTool", "Memory",
            "Conversation", "Message", "OpenAIEngine", "create_llm_engine", "set_engine_factory", "USAGE"]

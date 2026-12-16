@@ -9,3 +9,7 @@ venv/
 results/
 build/
 dist/
+
+# Built web apps (npm run build in web/) are committed under tooler/server/static
+.tooler_data/
+web/node_modules/

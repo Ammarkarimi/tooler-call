@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Type
 
@@ -26,6 +27,18 @@ from .toolbox import Toolbox
 from .tools.base import BaseTool
 
 OUTPUT_TYPES = ("base", "final", "direct")
+
+
+class SolveCancelled(Exception):
+    """Raised by :meth:`Solver.solve` when its ``cancel_event`` is set.
+
+    The agent turn in progress finishes first; the loop stops before the next one.
+    ``partial`` holds the conversation and usage collected so far.
+    """
+
+    def __init__(self, partial: Dict[str, Any]) -> None:
+        super().__init__("The run was cancelled")
+        self.partial = partial
 
 
 class Solver:
@@ -53,8 +66,18 @@ class Solver:
     def available_tools(self) -> List[str]:
         return self.toolbox.available_tools
 
-    def solve(self, question: str, image_path: Optional[str] = None) -> Dict[str, Any]:
-        """Solve one query. Safe to call from several threads at once."""
+    def solve(self, question: str, image_path: Optional[str] = None,
+              cancel_event: Optional[threading.Event] = None) -> Dict[str, Any]:
+        """Solve one query. Safe to call from several threads at once.
+
+        If ``cancel_event`` is set while the agents work, the run stops before the
+        next agent turn and :class:`SolveCancelled` is raised.
+        """
+        with USAGE.track() as run_usage:
+            return self._solve(question, image_path, cancel_event, run_usage)
+
+    def _solve(self, question: str, image_path: Optional[str], cancel_event: Optional[threading.Event],
+               run_usage: Any) -> Dict[str, Any]:
         if image_path and not os.path.isfile(image_path):
             raise FileNotFoundError(f"Image not found: {image_path}")
         image_path = os.path.abspath(image_path) if image_path else None
@@ -68,9 +91,17 @@ class Solver:
         if image_path:
             memory.add_file(image_path)
 
-        usage_before = USAGE.snapshot()
         start = time.time()
         result: Dict[str, Any] = {"query": question, "image": image_path, "tools": self.available_tools}
+
+        def check_cancel() -> None:
+            if cancel_event is not None and cancel_event.is_set():
+                conversation.post("User", "Query Analyzer", "cancelled", "The user cancelled this run.",
+                                  step=result.get("step_count", 0))
+                result.update({"execution_time": round(time.time() - start, 2),
+                               "conversation": conversation.to_list(), "usage": run_usage.snapshot(),
+                               "memory": memory.get_actions()})
+                raise SolveCancelled(result)
         conversation.post("User", "Query Analyzer", "query",
                           question + (f"\n\n(Image: {image_path})" if image_path else ""))
 
@@ -82,6 +113,7 @@ class Solver:
             query_cache_dir = executor.command_executor.new_query_cache_dir()
 
             # [1] High-level plan
+            check_cancel()
             query_analysis = planner.query_analyzer.run(question, image_path, conversation)
             result["query_analysis"] = query_analysis
 
@@ -89,8 +121,10 @@ class Solver:
             feedback: Optional[str] = None
             while step_count < self.max_steps and (time.time() - start) < self.max_time:
                 step_count += 1
+                result["step_count"] = step_count
 
                 # [2] Low-level plan: next sub-goal and tool
+                check_cancel()
                 context, sub_goal, tool_name = planner.action_predictor.run(
                     question, image_path, query_analysis, memory, step_count, self.max_steps,
                     verifier_feedback=feedback if self.share_verifier_feedback else None,
@@ -103,15 +137,18 @@ class Solver:
                                       f"Tool '{tool_name}' is not available. {tool_result}", step=step_count)
                 else:
                     # [3] Command generation and [4] execution
+                    check_cancel()
                     _, _, command = executor.command_generator.run(
                         question, image_path, context, sub_goal, tool_name,
                         planner.toolbox_metadata[tool_name], step=step_count, conversation=conversation)
+                    check_cancel()
                     tool_result = executor.command_executor.run(
                         tool_name, command, query_cache_dir, step=step_count, conversation=conversation)
 
                 memory.add_action(step_count, tool_name, sub_goal, command, tool_result)
 
                 # [5] Context verification
+                check_cancel()
                 analysis, conclusion = planner.context_verifier.run(
                     question, image_path, query_analysis, memory, step=step_count, conversation=conversation)
                 feedback = analysis
@@ -122,29 +159,20 @@ class Solver:
                            "query_cache_dir": query_cache_dir})
 
             # [6] Solution summarization
+            check_cancel()
             if "final" in self.output_types:
                 result["final_output"] = planner.solution_summarizer.final_output(
                     question, image_path, memory, conversation, step=step_count)
             if "direct" in self.output_types:
+                check_cancel()
                 result["direct_output"] = planner.solution_summarizer.direct_output(
                     question, image_path, query_analysis, memory, conversation, step=step_count)
 
         result["execution_time"] = round(time.time() - start, 2)
         result["conversation"] = conversation.to_list()
         result["transcript_markdown"] = conversation.to_markdown()
-        result["usage"] = _usage_delta(usage_before, USAGE.snapshot())
+        result["usage"] = run_usage.snapshot()
         return result
-
-
-def _usage_delta(before: Dict[str, Dict[str, int]], after: Dict[str, Dict[str, int]]) -> Dict[str, Dict[str, int]]:
-    """Token use during this call (approximate when several solves run concurrently)."""
-    delta: Dict[str, Dict[str, int]] = {}
-    for model, stats in after.items():
-        prev = before.get(model, {})
-        diff = {k: v - prev.get(k, 0) for k, v in stats.items()}
-        if any(diff.values()):
-            delta[model] = diff
-    return delta
 
 
 def construct_solver(llm_engine_name: str = DEFAULT_MODEL, enabled_tools: Iterable[str] | str = ("all",),

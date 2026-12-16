@@ -103,3 +103,51 @@ def test_image_is_sent_to_multimodal_roles(fake_engine, tmp_path):
     assert by_format[QueryAnalysis] and by_format[MemoryVerification]
     assert not by_format[NextStep] and not by_format[ToolCommand]
     assert result["image"] == str(image)
+
+
+def test_cancel_event_stops_before_the_next_agent_turn(fake_engine):
+    import threading
+
+    import pytest
+
+    from tooler import SolveCancelled
+
+    cancel = threading.Event()
+    respond = scripted(stop_after=5)
+
+    def respond_and_cancel(text, fmt, has_image):
+        if fmt is ToolCommand:
+            cancel.set()  # the user presses "cancel" while the command is being written
+        return respond(text, fmt, has_image)
+
+    fake_engine(respond_and_cancel)
+    solver = construct_solver("fake-model", ["Adder_Tool"], extra_tools=[Adder_Tool], verbose=False)
+    with pytest.raises(SolveCancelled) as info:
+        solver.solve("What is 2 + 3?", cancel_event=cancel)
+    partial = info.value.partial
+    kinds = [m["kind"] for m in partial["conversation"]]
+    assert kinds[-1] == "cancelled"
+    assert "result" not in kinds  # the tool never ran
+
+
+def test_usage_is_tracked_per_run_even_when_runs_overlap():
+    import threading
+
+    from tooler.engine import USAGE
+
+    barrier = threading.Barrier(2)
+    totals = {}
+
+    def run(name, calls):
+        with USAGE.track() as scope:
+            barrier.wait()
+            for _ in range(calls):
+                USAGE.add("m", 10, 1)
+            totals[name] = scope.snapshot()
+
+    threads = [threading.Thread(target=run, args=("a", 3)), threading.Thread(target=run, args=("b", 5))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert totals["a"]["m"]["calls"] == 3 and totals["b"]["m"]["prompt_tokens"] == 50

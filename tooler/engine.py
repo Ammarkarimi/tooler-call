@@ -16,6 +16,8 @@ import io
 import json
 import os
 import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Callable, List, Optional, Sequence, Type, Union
 
@@ -32,18 +34,38 @@ Content = Union[str, Sequence[ContentPart]]
 # Token usage accounting (thread safe, process wide)
 # --------------------------------------------------------------------------- #
 class UsageTracker:
-    """Accumulates prompt/completion tokens per model across all engines."""
+    """Accumulates prompt/completion tokens per model across all engines.
+
+    ``with USAGE.track() as run_usage:`` additionally records every call made
+    in that context (including tool threads started with a copied context)
+    into ``run_usage``, so concurrent runs get exact per-run totals.
+    """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._usage: dict[str, dict[str, int]] = {}
 
-    def add(self, model: str, prompt_tokens: int, completion_tokens: int) -> None:
+    def _record(self, model: str, prompt_tokens: int, completion_tokens: int) -> None:
         with self._lock:
             entry = self._usage.setdefault(model, {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0})
             entry["calls"] += 1
             entry["prompt_tokens"] += prompt_tokens or 0
             entry["completion_tokens"] += completion_tokens or 0
+
+    def add(self, model: str, prompt_tokens: int, completion_tokens: int) -> None:
+        self._record(model, prompt_tokens, completion_tokens)
+        for scope in _USAGE_SCOPES.get():
+            scope._record(model, prompt_tokens, completion_tokens)
+
+    @contextmanager
+    def track(self):
+        """Collect the usage of every call made inside this context."""
+        scope = UsageTracker()
+        token = _USAGE_SCOPES.set(_USAGE_SCOPES.get() + (scope,))
+        try:
+            yield scope
+        finally:
+            _USAGE_SCOPES.reset(token)
 
     def snapshot(self) -> dict[str, dict[str, int]]:
         with self._lock:
@@ -54,6 +76,7 @@ class UsageTracker:
             self._usage.clear()
 
 
+_USAGE_SCOPES: ContextVar[tuple] = ContextVar("tooler_usage_scopes", default=())
 USAGE = UsageTracker()
 
 
