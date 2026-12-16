@@ -31,8 +31,8 @@ def file_response(path: Path, cache: str = "private, max-age=3600") -> FileRespo
 
 
 @router.get("/api/health")
-def health() -> Dict[str, Any]:
-    return {"ok": True, "version": __version__}
+def health(ctx: ServerContext = Depends(get_ctx)) -> Dict[str, Any]:
+    return {"ok": True, "version": __version__, "hosting": ctx.hosting.public()}
 
 
 @router.get("/api/config")

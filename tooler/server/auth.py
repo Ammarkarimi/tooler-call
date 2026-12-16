@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Deque, Dict, Optional, Tuple
 
+from .cloud import Remote, create_if_absent
 from .errors import ApiError
 from .settings import SettingsStore, env_password_fingerprint
 from .storage import iso, write_atomic
@@ -74,8 +75,17 @@ class TokenInfo:
         return body
 
 
-def load_secret_key(path: Path) -> bytes:
-    """The HMAC key in ``secret.key`` (created with mode 0600 on first use)."""
+SECRET_KEY_KEY = "secret.key"
+SETUP_CODE_KEY = "setup_code.txt"
+
+
+def load_secret_key(path: Path, remote: Optional[Remote] = None) -> bytes:
+    """The token signing key: ``$TOOLER_SECRET_KEY``, else ``secret.key`` (shared store, else a 0600 file)."""
+    env = (os.environ.get("TOOLER_SECRET_KEY") or "").strip()
+    if len(env) >= 32:
+        return env.encode("utf-8")
+    if remote is not None:
+        return create_if_absent(remote, SECRET_KEY_KEY, lambda: secrets.token_hex(32).encode("ascii")).strip()
     if path.exists():
         data = path.read_bytes().strip()
         if len(data) >= 32:
@@ -88,17 +98,28 @@ def load_secret_key(path: Path) -> bytes:
 class Auth:
     """Issues and verifies tokens; owns the admin password and the user access code."""
 
-    def __init__(self, store: SettingsStore, data_dir: Path) -> None:
+    def __init__(self, store: SettingsStore, data_dir: Path, remote: Optional[Remote] = None) -> None:
         self.store = store
-        self.secret = load_secret_key(data_dir / "secret.key")
+        self.remote = remote
+        self.secret = load_secret_key(data_dir / "secret.key", remote)
         self.setup_code_path = data_dir / "setup_code.txt"
         self.setup_code: Optional[str] = None
         self.limiter = RateLimiter()
         if self.setup_required:
-            self.setup_code = new_setup_code()
+            self.setup_code = self._shared_setup_code() or new_setup_code()
             write_atomic(self.setup_code_path, (self.setup_code + "\n").encode("ascii"), mode=0o600)
         elif self.setup_code_path.exists():
             self.setup_code_path.unlink()
+
+    def _shared_setup_code(self) -> Optional[str]:
+        """``$TOOLER_SETUP_CODE``, else one code shared by every instance through the shared store."""
+        env = normalize_setup_code(os.environ.get("TOOLER_SETUP_CODE") or "")
+        if env:
+            return env
+        if self.remote is not None:
+            return create_if_absent(self.remote, SETUP_CODE_KEY,
+                                    lambda: new_setup_code().encode("ascii")).decode("ascii").strip()
+        return None
 
     # ------------------------------------------------------------------ state
     @property
@@ -154,9 +175,7 @@ class Auth:
             raise ApiError(409, "conflict", "The admin password is already set.")
         self.limiter.check("setup", client)
         expected = self.setup_code or ""
-        given = code.strip().upper().replace(" ", "")
-        if len(given) == 8 and "-" not in given:
-            given = f"{given[:4]}-{given[4:]}"
+        given = normalize_setup_code(code)
         if not expected or not hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8")):
             self.limiter.fail("setup", client)
             raise ApiError(401, "invalid_setup_code",
@@ -166,6 +185,8 @@ class Auth:
         self.setup_code = None
         if self.setup_code_path.exists():
             self.setup_code_path.unlink()
+        if self.remote is not None:
+            self.remote.delete([SETUP_CODE_KEY])
         return self.issue("admin")
 
     def check_password(self, password: str) -> bool:
@@ -210,6 +231,14 @@ class Auth:
 def new_setup_code() -> str:
     chars = "".join(secrets.choice(SETUP_ALPHABET) for _ in range(8))
     return f"{chars[:4]}-{chars[4:]}"
+
+
+def normalize_setup_code(code: str) -> str:
+    """``abcd efgh`` / ``ABCDEFGH`` -> ``ABCD-EFGH``."""
+    given = code.strip().upper().replace(" ", "")
+    if len(given) == 8 and "-" not in given:
+        given = f"{given[:4]}-{given[4:]}"
+    return given
 
 
 # --------------------------------------------------------------------------- #

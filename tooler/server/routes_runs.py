@@ -9,13 +9,14 @@ from typing import Any, AsyncIterator, Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
+from .cloud import invocation_deadline, keep_alive
 from .deps import ServerContext, get_ctx, require_admin, require_user, require_user_q
 from .errors import ApiError, not_found
 from .routes_public import file_response
-from .runs import RunManager
+from .runs import FOREIGN_POLL, RunManager
 from .serve import STOPPING
-from .storage import safe_join
 from .validation import clamp, require_api_key, resolve_model, resolve_tools
 
 router = APIRouter()
@@ -36,7 +37,17 @@ class CreateRunRequest(BaseModel):
 
 
 @router.post("/api/runs", status_code=201, dependencies=[Depends(require_user)])
-def create_run(body: CreateRunRequest, ctx: ServerContext = Depends(get_ctx)) -> Dict[str, Any]:
+async def create_run(body: CreateRunRequest, ctx: ServerContext = Depends(get_ctx)) -> Dict[str, Any]:
+    deadline = invocation_deadline()
+    summary = await run_in_threadpool(_create_run, body, ctx, deadline)
+    if ctx.hosting.serverless:
+        # The run executes in this function after the response: keep the invocation alive until it ends.
+        run_id, limit = summary["id"], float(summary["max_time"]) + 120.0
+        keep_alive(lambda: asyncio.to_thread(ctx.runs.wait_settled, run_id, limit))
+    return summary
+
+
+def _create_run(body: CreateRunRequest, ctx: ServerContext, deadline: Optional[float]) -> Dict[str, Any]:
     question = body.question.strip()
     if not question:
         raise ApiError(422, "validation_error", "question: must not be empty")
@@ -58,7 +69,7 @@ def create_run(body: CreateRunRequest, ctx: ServerContext = Depends(get_ctx)) ->
         max_time=clamp(body.max_time, cfg["max_time_default"], 10, cfg["max_time_cap"]),
         share_verifier_feedback=(cfg["share_verifier_feedback"] if body.share_verifier_feedback is None
                                  else body.share_verifier_feedback),
-        source=body.source)
+        source=body.source, deadline=deadline)
 
 
 @router.get("/api/runs", dependencies=[Depends(require_user)])
@@ -89,7 +100,7 @@ def delete_run(run_id: str, ctx: ServerContext = Depends(get_ctx)) -> Response:
 @router.get("/api/runs/{run_id}/files/{path:path}", dependencies=[Depends(require_user_q)])
 def run_file(run_id: str, path: str, ctx: ServerContext = Depends(get_ctx)) -> FileResponse:
     ctx.runs.get(run_id)
-    resolved = None if path == "run.json" else safe_join(ctx.runs.run_dir(run_id), path)
+    resolved = ctx.runs.fetch_file(run_id, path)
     if resolved is None:
         raise not_found("File not found.")
     return file_response(resolved)
@@ -143,10 +154,13 @@ async def event_stream(runs: RunManager, run_id: str, after: int) -> AsyncIterat
                 yield sse("status", summary)
                 last_write = loop.time()
             # Wake on changes; check now and then whether the server is stopping, and keep the connection alive.
+            # A run that another instance executes is followed by re-reading it from the shared store.
             while not wake.is_set() and not STOPPING.is_set():
                 try:
                     await asyncio.wait_for(wake.wait(), timeout=min(1.0, PING_INTERVAL))
                 except asyncio.TimeoutError:
+                    if runs.is_foreign(run_id):
+                        await run_in_threadpool(runs.refresh, run_id, FOREIGN_POLL)
                     if loop.time() - last_write >= PING_INTERVAL:
                         yield ": ping\n\n"
                         last_write = loop.time()

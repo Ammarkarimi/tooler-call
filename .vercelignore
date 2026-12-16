@@ -1,0 +1,9 @@
+# Only the Python app and its built web apps are deployed (see vercel.json).
+web/
+tests/
+docs/
+.tooler_data/
+**/__pycache__/
+*.pyc
+.env
+.env.*

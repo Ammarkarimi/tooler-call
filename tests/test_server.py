@@ -180,7 +180,8 @@ def finished(client, run_id):
 # Public endpoints
 # --------------------------------------------------------------------------- #
 def test_health_config_and_tools(client):
-    assert client.get("/api/health").json() == {"ok": True, "version": "0.1.0"}
+    assert client.get("/api/health").json() == {"ok": True, "version": "0.1.0",
+                                                "hosting": {"name": "server", "jobs": True, "max_time": None}}
     config = client.get("/api/config").json()
     assert set(config) == {"app_name", "version", "api_key_configured", "user_access", "admin_setup_required",
                            "default_model", "models", "default_tools", "tools", "limits", "share_verifier_feedback"}

@@ -12,12 +12,15 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncIterator, Optional
 
+import anyio
 from fastapi import FastAPI
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .. import __version__
 from . import routes_admin, routes_public, routes_runs
 from .auth import Auth
 from .catalog import ToolCatalog
+from .cloud import SERVER, Hosting, Remote
 from .deps import ServerContext
 from .errors import install_error_handlers
 from .jobs import JobManager
@@ -47,6 +50,19 @@ def _redact_access_log() -> None:
         access.addFilter(RedactTokens())
 
 
+class SharedSettingsRefresh:
+    """Before an API request, pick up settings another instance saved (shared store only, throttled)."""
+
+    def __init__(self, app: ASGIApp, ctx: ServerContext) -> None:
+        self.app = app
+        self.ctx = ctx
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope.get("path", "").startswith("/api/") and self.ctx.store.refresh_due():
+            await anyio.to_thread.run_sync(self.ctx.store.refresh)
+        await self.app(scope, receive, send)
+
+
 def default_data_dir() -> Path:
     return Path(os.getenv("TOOLER_HOME") or ".tooler_data")
 
@@ -62,13 +78,16 @@ def _load_dotenv() -> None:
 
 
 def create_app(data_dir: Optional[str | os.PathLike] = None, *, static_dir: Optional[str | os.PathLike] = None,
-               public_url: Optional[str] = None, load_env: bool = True) -> FastAPI:
+               public_url: Optional[str] = None, load_env: bool = True, remote: Optional[Remote] = None,
+               hosting: Hosting = SERVER) -> FastAPI:
     """Build the server app.
 
     ``data_dir`` defaults to ``$TOOLER_HOME`` or ``./.tooler_data``; ``static_dir``
     to the bundled ``tooler/server/static``. With ``public_url`` (or
     ``$TOOLER_PUBLIC_URL``, set by ``tooler serve``) the app prints its URLs and
     the admin setup link at startup. ``load_env`` reads ``.env`` like the CLI.
+    ``remote`` is a shared store for serverless hosting (then ``data_dir`` is
+    only a cache) and ``hosting`` its limits; see :mod:`tooler.server.hosted`.
     """
     if load_env:
         _load_dotenv()
@@ -78,18 +97,20 @@ def create_app(data_dir: Optional[str | os.PathLike] = None, *, static_dir: Opti
         data.chmod(0o700)
     except OSError:
         pass
-    store = SettingsStore(data)
-    uploads = UploadStore(data)
+    store = SettingsStore(data, remote, hosting)
+    uploads = UploadStore(data, remote)
     ctx = ServerContext(
         data_dir=data,
         static_dir=Path(static_dir).resolve() if static_dir is not None else STATIC_DIR,
         public_url=(public_url or os.getenv("TOOLER_PUBLIC_URL") or None),
         store=store,
-        auth=Auth(store, data),
+        auth=Auth(store, data, remote),
         catalog=ToolCatalog(lambda: store.get("disabled_tools")),
         uploads=uploads,
-        runs=RunManager(data, store, uploads),
+        runs=RunManager(data, store, uploads, remote),
         jobs=JobManager(data, store),
+        hosting=hosting,
+        remote=remote,
     )
 
     @asynccontextmanager
@@ -104,6 +125,8 @@ def create_app(data_dir: Optional[str | os.PathLike] = None, *, static_dir: Opti
     app.state.ctx = ctx
     install_error_handlers(app)
     app.add_middleware(SecurityHeadersMiddleware)
+    if remote is not None:
+        app.add_middleware(SharedSettingsRefresh, ctx=ctx)
     app.include_router(routes_public.router)
     app.include_router(routes_runs.router)
     app.include_router(routes_admin.router)

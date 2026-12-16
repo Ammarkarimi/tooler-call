@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { Calculator, Coins, FlaskConical, KeyRound, LoaderCircle, Play, RefreshCw, Stethoscope, Trophy, Wand2, GraduationCap } from "lucide-react";
+import { Calculator, CloudOff, Coins, FlaskConical, KeyRound, LoaderCircle, Play, RefreshCw, Stethoscope, Trophy, Wand2, GraduationCap } from "lucide-react";
 import { api } from "@shared/api";
 import { formatCost, formatTokens } from "@shared/format";
 import type { AdminSettings, BenchmarkMethod, BenchmarkTask, CreateJobRequest, Job, PublicConfig } from "@shared/types";
@@ -344,6 +344,8 @@ export function BenchmarksPage() {
   const tasks = useApi(() => api.admin.benchmarks(), []);
   const jobs = useApi(() => api.admin.listJobs(), []);
   const settings = useApi(() => api.admin.settings(), []);
+  const health = useApi(() => api.health(), []);
+  const jobsOff = health.data?.hosting?.jobs === false;
   const [mode, setMode] = useState<"benchmark" | "optimize">("benchmark");
   const [taskName, setTaskName] = useState<string>("gameof24");
 
@@ -467,7 +469,17 @@ export function BenchmarksPage() {
           />
         </div>
         <div className="card-body">
-          {config && !config.api_key_configured && (
+          {jobsOff ? (
+            <div className="alert alert-info">
+              <CloudOff size={16} className="shrink-0" aria-hidden />
+              <div>
+                Benchmarks and toolset optimization are turned off on this deployment. They run for a long time, and on{" "}
+                {health.data?.hosting?.name === "vercel" ? "Vercel" : "this hosting"} each request must finish within a few
+                minutes. Run them on your own machine with <code>tooler serve</code> or <code>tooler benchmark</code>.
+              </div>
+            </div>
+          ) : null}
+          {!jobsOff && config && !config.api_key_configured && (
             <div className="alert alert-warning" style={{ marginBottom: 16 }}>
               <KeyRound size={16} className="shrink-0" aria-hidden />
               <div>
@@ -475,7 +487,7 @@ export function BenchmarksPage() {
               </div>
             </div>
           )}
-          {!config || !tasks.data || !task ? (
+          {jobsOff ? null : !config || !tasks.data || !task ? (
             <SkeletonRows rows={6} cols={3} />
           ) : mode === "benchmark" ? (
             <BenchmarkForm tasks={tasks.data} config={config} settings={settings.data} task={task} setTask={setTaskName} onStart={start} />

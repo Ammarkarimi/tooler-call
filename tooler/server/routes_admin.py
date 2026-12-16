@@ -308,6 +308,10 @@ JobRequest = TypeAdapter(Annotated[Union[BenchmarkJobRequest, OptimizeJobRequest
 
 @router.post("/api/admin/jobs", status_code=201, dependencies=admin)
 def create_job(body: Dict[str, Any] = Body(...), ctx: ServerContext = Depends(get_ctx)) -> Dict[str, Any]:
+    if not ctx.hosting.jobs:
+        raise ApiError(400, "not_available",
+                       "Benchmark and optimization jobs run for a long time, which this hosting does not allow. "
+                       "Run them with `tooler serve` on your own machine or server, or with the command line.")
     try:
         req = JobRequest.validate_python(body)
     except ValidationError as exc:

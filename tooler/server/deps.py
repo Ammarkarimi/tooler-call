@@ -10,6 +10,7 @@ from fastapi import Request
 
 from .auth import Auth, TokenInfo
 from .catalog import ToolCatalog
+from .cloud import SERVER, Hosting, Remote
 from .errors import ApiError
 from .jobs import JobManager
 from .media import UploadStore
@@ -28,6 +29,8 @@ class ServerContext:
     uploads: UploadStore
     runs: RunManager
     jobs: JobManager
+    hosting: Hosting = SERVER
+    remote: Optional[Remote] = None
 
     def shutdown(self) -> None:
         self.runs.shutdown()

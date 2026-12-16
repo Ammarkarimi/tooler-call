@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import re
 import warnings
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from .cloud import Remote
 from .errors import ApiError
 from .storage import ensure_dir, is_hex_id, new_id, now_iso, read_json, write_atomic, write_json
 
@@ -70,10 +72,15 @@ def example_image_path(image_id: str) -> Optional[Path]:
 
 
 class UploadStore:
-    """Images stored as ``uploads/<id>.<ext>`` with ``uploads/<id>.json`` metadata."""
+    """Images stored as ``uploads/<id>.<ext>`` with ``uploads/<id>.json`` metadata.
 
-    def __init__(self, data_dir: Path) -> None:
+    With a shared ``remote`` store each upload is also saved there, and an
+    instance that does not have it yet fetches it on first use.
+    """
+
+    def __init__(self, data_dir: Path, remote: Optional[Remote] = None) -> None:
         self.dir = ensure_dir(data_dir / "uploads")
+        self.remote = remote
 
     def save(self, data: bytes, filename: Optional[str]) -> Dict[str, Any]:
         if len(data) > MAX_UPLOAD_BYTES:
@@ -85,7 +92,31 @@ class UploadStore:
         meta = {"id": upload_id, "filename": clean_filename(filename, ext), "width": width, "height": height,
                 "size_bytes": len(data), "format": fmt, "ext": ext, "created_at": now_iso()}
         write_json(self.dir / f"{upload_id}.json", meta)
+        if self.remote is not None:
+            self.remote.put(f"uploads/{upload_id}{ext}", data, content_type=f"image/{fmt.lower()}")
+            self.remote.put(f"uploads/{upload_id}.json", json.dumps(meta).encode("utf-8"),
+                            content_type="application/json")
         return self.public(meta)
+
+    def _fetch(self, upload_id: str) -> None:
+        """Copy an upload from the shared store into the local folder (if it is there)."""
+        if self.remote is None:
+            return
+        raw = self.remote.get(f"uploads/{upload_id}.json")
+        if not raw:
+            return
+        try:
+            meta = json.loads(raw)
+        except ValueError:
+            return
+        ext = meta.get("ext") if isinstance(meta, dict) else None
+        if ext not in FORMAT_EXTENSIONS.values() or meta.get("id") != upload_id:
+            return
+        data = self.remote.get(f"uploads/{upload_id}{ext}")
+        if data is None:
+            return
+        write_atomic(self.dir / f"{upload_id}{ext}", data, mode=0o600)
+        write_json(self.dir / f"{upload_id}.json", meta)
 
     @staticmethod
     def public(meta: Dict[str, Any]) -> Dict[str, Any]:
@@ -96,6 +127,8 @@ class UploadStore:
         if not is_hex_id(upload_id):
             return None
         path = self.dir / f"{upload_id}.json"
+        if not path.is_file():
+            self._fetch(upload_id)
         if not path.is_file():
             return None
         try:

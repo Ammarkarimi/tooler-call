@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "tooler/server/hosted.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{web/**,tests/**,docs/**,examples/**,.tooler_data/**,**/__pycache__/**}"
+    }
+  }
+}

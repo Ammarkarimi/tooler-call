@@ -18,9 +18,19 @@ export interface AuthToken {
   expires_at: string;
 }
 
+export interface Hosting {
+  /** "server" for `tooler serve`, "vercel" on Vercel. */
+  name: string;
+  /** Whether benchmark and optimization jobs can run here. */
+  jobs: boolean;
+  /** Longest run the hosting allows, in seconds (null: no limit). */
+  max_time: number | null;
+}
+
 export interface Health {
   ok: boolean;
   version: string;
+  hosting?: Hosting;
 }
 
 // ---------------------------------------------------------------- config & tools

@@ -85,13 +85,20 @@ def read_json(path: Path) -> Any:
         return json.load(handle)
 
 
-def safe_join(base: Path, relpath: str) -> Optional[Path]:
-    """Resolve ``relpath`` inside ``base``; ``None`` if it escapes, is odd, or is not a file."""
+def safe_relpath(relpath: str) -> Optional[str]:
+    """``relpath`` if it is a plain relative POSIX path (no ``..``, ``.``, empty parts or backslashes)."""
     if not relpath or "\x00" in relpath or "\\" in relpath:
         return None
-    pure = PurePosixPath(relpath)
-    if pure.is_absolute() or any(part in ("..", ".", "") for part in relpath.split("/")):
+    if PurePosixPath(relpath).is_absolute() or any(part in ("..", ".", "") for part in relpath.split("/")):
         return None
+    return relpath
+
+
+def safe_join(base: Path, relpath: str) -> Optional[Path]:
+    """Resolve ``relpath`` inside ``base``; ``None`` if it escapes, is odd, or is not a file."""
+    if safe_relpath(relpath) is None:
+        return None
+    pure = PurePosixPath(relpath)
     try:
         root = base.resolve(strict=True)
         candidate = (root / pure).resolve(strict=True)

@@ -9,21 +9,34 @@ Everything lives in ``<data dir>/settings.json`` (mode 0600)::
 
 Defaults are computed on read, so ``TOOLER_MODEL`` and newly registered tools
 apply until the admin overrides them.
+
+With a shared ``remote`` store (serverless hosting) the same document lives
+there too: it is read at start, re-read at most every ``REFRESH_INTERVAL``
+seconds (see :meth:`SettingsStore.refresh`) and written on every change.
 """
 
 from __future__ import annotations
 
 import copy
 import hashlib
+import json
+import logging
 import os
 import threading
+import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from ..toolbox import registered_tools
+from .cloud import SERVER, Hosting, Remote
 from .errors import ApiError
 from .secrets import SECRET_SPECS, env_original, export_env, mask, scrub
-from .storage import now_iso, read_json, unique, write_json
+from .storage import now_iso, read_json, unique, write_atomic
+
+log = logging.getLogger("tooler.server")
+
+SETTINGS_KEY = "settings.json"
+REFRESH_INTERVAL = 10.0
 
 DEFAULT_ALLOWED_MODELS = ["gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4.1-mini", "o4-mini"]
 
@@ -77,9 +90,13 @@ def cost_usd(model: str, prompt_tokens: int, completion_tokens: int,
 class SettingsStore:
     """Thread-safe view of ``settings.json``."""
 
-    def __init__(self, data_dir: Path) -> None:
+    def __init__(self, data_dir: Path, remote: Optional[Remote] = None, hosting: Hosting = SERVER) -> None:
         self.path = data_dir / "settings.json"
+        self.remote = remote
+        self.hosting = hosting
         self._lock = threading.RLock()
+        self._remote_raw: Optional[bytes] = None
+        self._last_refresh = 0.0
         self._data = self._load()
         self.on_change: List[Callable[[], None]] = []
         for name in SECRET_SPECS:
@@ -88,19 +105,64 @@ class SettingsStore:
                 export_env(name, stored)
 
     # ------------------------------------------------------------------ storage
-    def _load(self) -> Dict[str, Any]:
-        data: Dict[str, Any] = {}
-        if self.path.exists():
-            loaded = read_json(self.path)
-            if isinstance(loaded, dict):
-                data = loaded
+    @staticmethod
+    def _normalize(loaded: Any) -> Dict[str, Any]:
+        data: Dict[str, Any] = loaded if isinstance(loaded, dict) else {}
         for key in ("config", "secrets", "admin", "access"):
             if not isinstance(data.get(key), dict):
                 data[key] = {}
         return data
 
+    def _load(self) -> Dict[str, Any]:
+        if self.remote is not None:
+            raw = self.remote.get(SETTINGS_KEY)
+            self._remote_raw, self._last_refresh = raw, time.monotonic()
+            return self._normalize(json.loads(raw) if raw else {})
+        return self._normalize(read_json(self.path) if self.path.exists() else {})
+
     def _save(self) -> None:
-        write_json(self.path, self._data, mode=0o600)
+        raw = json.dumps(self._data, indent=2, ensure_ascii=False, default=str).encode("utf-8")
+        write_atomic(self.path, raw, mode=0o600)
+        if self.remote is not None:
+            self.remote.put(SETTINGS_KEY, raw, content_type="application/json")
+            self._remote_raw, self._last_refresh = raw, time.monotonic()
+
+    def refresh_due(self) -> bool:
+        return self.remote is not None and time.monotonic() - self._last_refresh >= REFRESH_INTERVAL
+
+    def refresh(self, force: bool = False) -> bool:
+        """Pick up changes another instance saved to the shared store; ``True`` if anything changed."""
+        if self.remote is None or not (force or self.refresh_due()):
+            return False
+        with self._lock:
+            self._last_refresh = time.monotonic()  # one reader at a time; errors wait for the next interval
+            try:
+                raw = self.remote.get(SETTINGS_KEY)
+            except Exception as exc:
+                log.warning("Could not read settings from the shared store: %s", exc)
+                return False
+            if raw is None or raw == self._remote_raw:
+                return False
+            try:
+                data = self._normalize(json.loads(raw))
+            except ValueError as exc:
+                log.warning("Ignoring unreadable settings in the shared store: %s", exc)
+                return False
+            self._remote_raw, self._data = raw, data
+            try:
+                write_atomic(self.path, raw, mode=0o600)
+            except OSError:
+                pass
+            for name in SECRET_SPECS:
+                export_env(name, self._stored_secret(name))
+        for callback in list(self.on_change):
+            callback()
+        return True
+
+    def _before_write(self) -> None:
+        """Start a change from the newest shared copy so concurrent instances do not undo each other."""
+        if self.remote is not None:
+            self.refresh(force=True)
 
     # ------------------------------------------------------------------ options
     @staticmethod
@@ -130,7 +192,16 @@ class SettingsStore:
             for key, value in self._data["config"].items():
                 if key in merged:
                     merged[key] = copy.deepcopy(value)
-            return merged
+            return self._apply_hosting_limits(merged)
+
+    def _apply_hosting_limits(self, cfg: Dict[str, Any]) -> Dict[str, Any]:
+        """Serverless hosting stops a function after a fixed time: keep runs and tool calls inside it."""
+        if self.hosting.max_time:
+            cfg["max_time_cap"] = min(int(cfg["max_time_cap"]), self.hosting.max_time)
+            cfg["max_time_default"] = min(int(cfg["max_time_default"]), cfg["max_time_cap"])
+        if self.hosting.tool_timeout:
+            cfg["tool_timeout"] = min(int(cfg["tool_timeout"]), self.hosting.tool_timeout)
+        return cfg
 
     def get(self, key: str) -> Any:
         return self.config()[key]
@@ -148,6 +219,7 @@ class SettingsStore:
         patch = {key: value for key, value in patch.items() if value is not None}
         access_code = patch.pop("access_code", None)
         with self._lock:
+            self._before_write()
             merged = self.config()
             merged.update({k: v for k, v in patch.items() if k in CONFIG_KEYS})
             merged["allowed_models"] = unique(m.strip() for m in merged["allowed_models"] if m and m.strip())
@@ -188,6 +260,12 @@ class SettingsStore:
             raise invalid("max_steps_default must not exceed max_steps_cap.")
         if cfg["max_time_default"] > cfg["max_time_cap"]:
             raise invalid("max_time_default must not exceed max_time_cap.")
+        limits = {"max_time_cap": self.hosting.max_time, "max_time_default": self.hosting.max_time,
+                  "tool_timeout": self.hosting.tool_timeout}
+        for key, limit in limits.items():
+            if limit and int(cfg[key]) > limit:
+                raise invalid(f"{key} can be at most {limit} seconds on this hosting "
+                              f"(its functions stop after a fixed time).")
         if cfg["user_access"] not in ("open", "code"):
             raise invalid("user_access must be 'open' or 'code'.")
         if access_code is not None and len(access_code.strip()) < 4:
@@ -238,6 +316,7 @@ class SettingsStore:
 
     def set_secret(self, name: str, value: str) -> None:
         with self._lock:
+            self._before_write()
             entry = self._data["secrets"].setdefault(name, {})
             entry.update({"value": value, "updated_at": now_iso()})
             entry.pop("last_test", None)  # it described the previous key
@@ -246,6 +325,7 @@ class SettingsStore:
 
     def delete_secret(self, name: str) -> None:
         with self._lock:
+            self._before_write()
             entry = self._data["secrets"].get(name) or {}
             entry.pop("value", None)
             entry.pop("updated_at", None)
@@ -256,6 +336,7 @@ class SettingsStore:
 
     def record_test(self, name: str, ok: bool, message: str) -> None:
         with self._lock:
+            self._before_write()
             entry = self._data["secrets"].setdefault(name, {})
             entry["last_test"] = {"ok": ok, "message": message, "at": now_iso()}
             self._save()
@@ -279,6 +360,7 @@ class SettingsStore:
 
     def set_password_hash(self, password_hash: str) -> None:
         with self._lock:
+            self._before_write()
             self._data["admin"]["password_hash"] = password_hash
             self._data["admin"]["version"] = self.admin_version() + 1
             self._save()
