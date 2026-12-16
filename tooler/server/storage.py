@@ -126,13 +126,16 @@ def file_url(prefix: str, base: Path, path: Path) -> str:
     return f"{prefix}/{quote(rel, safe='/')}"
 
 
-def preview(text: Optional[str], limit: int = 300) -> Optional[str]:
+def preview(text: Optional[str], limit: int = 300, tail: bool = False) -> Optional[str]:
+    """The first ``limit`` characters, or the last ones with ``tail`` (where a final answer usually is)."""
     if not text:
         return None
     text = str(text).strip()
     if not text:
         return None
-    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+    if len(text) <= limit:
+        return text
+    return "…" + text[-(limit - 1):].lstrip() if tail else text[: limit - 1].rstrip() + "…"
 
 
 def unique(items: Iterable[str]) -> List[str]:

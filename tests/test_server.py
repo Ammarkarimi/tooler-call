@@ -604,8 +604,10 @@ def test_run_with_example_image(fake_engine, client, with_key):
     assert run["image_url"] == "/api/examples/example-baseball/image"
     run = wait_for(lambda: finished(client, run["id"]))
     assert run["status"] == "completed"
-    assert "baseball.png" in run["messages"][0]["content"]
+    assert "(Image: examples/baseball.png)" in run["messages"][0]["content"]
     assert any(call["has_image"] for call in engine.calls)
+    # The agents got the real path, but no server folder shows up in what the API returns.
+    assert "/tooler/server/examples/" not in json.dumps(run)
 
 
 def test_event_stream_replays_then_follows_live(fake_engine, client, with_key):

@@ -257,6 +257,10 @@ RunMessage {
 }
 ```
 
+Server folders in agent output (messages, memory, answers) are shown with short
+labels: the data directory as `tooler-data/` and the bundled examples as
+`examples/`. The agents themselves work with the real paths.
+
 When a run fails, the server appends a message from `"System"` to `"User"` with
 kind `error`. When cancelled, the framework's own `cancelled` message is the
 last one.

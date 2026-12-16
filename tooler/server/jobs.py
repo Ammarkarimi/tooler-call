@@ -194,7 +194,7 @@ class JobManager:
                 with self._lock:
                     job.progress["done"] += 1
                     job.results.append({"pid": pid, "correct": correct,
-                                        "answer_preview": preview(record.get("response")), "error": error})
+                                        "answer_preview": preview(record.get("response"), tail=True), "error": error})
                     self._log(job, f"[{job.progress['done']}/{job.progress['total']}] pid={pid}: {mark}"
                                    f" ({record.get('seconds', 0)}s)")
                     job.usage_by_model = scope.snapshot()

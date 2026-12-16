@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import shutil
 import threading
 import time
@@ -24,7 +25,7 @@ from ..engine import USAGE
 from ..solver import SolveCancelled, construct_solver
 from ..utils import make_json_serializable_truncated
 from .errors import ApiError, not_found
-from .media import UploadStore, image_url
+from .media import EXAMPLES_DIR, UploadStore, image_url
 from .settings import SettingsStore
 from .storage import (ensure_dir, file_url, find_images, iso, new_id, now_iso, parse_iso, preview, read_json,
                       utc_now, write_json)
@@ -118,6 +119,12 @@ class RunManager:
         self._shutting_down = False
         self._lock = threading.RLock()
         self._subscribers: Dict[str, Set[Tuple[asyncio.AbstractEventLoop, asyncio.Event]]] = {}
+        # Agents see absolute paths (they need them); what we store and show uses short labels.
+        labels = {}
+        for folder, label in ((data_dir, "tooler-data"), (EXAMPLES_DIR, "examples")):
+            for form in {str(folder), os.path.abspath(folder), str(Path(folder).resolve())}:
+                labels[form.rstrip(os.sep) + os.sep] = label + "/"
+        self._path_labels = sorted(labels.items(), key=lambda item: len(item[0]), reverse=True)
         self._load()
         store.on_change.append(self.dispatch)
 
@@ -341,6 +348,18 @@ class RunManager:
                 self._active -= 1
             self.dispatch()
 
+    def _redact(self, value: Any) -> Any:
+        """Replace server folder paths in agent output with ``tooler-data/`` and ``examples/``."""
+        if isinstance(value, str):
+            for prefix, label in self._path_labels:
+                value = value.replace(prefix, label)
+            return value
+        if isinstance(value, dict):
+            return {key: self._redact(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [self._redact(item) for item in value]
+        return value
+
     def _on_message(self, run: Run, message: Message, scope: Any) -> None:
         try:
             files: List[str] = []
@@ -350,12 +369,12 @@ class RunManager:
                 run.seen_files.update(str(p) for p in new)
                 files = [file_url(f"/api/runs/{run.id}/files", base, p) for p in new]
             usage = scope.snapshot() if scope is not None else None
-            data = make_json_serializable_truncated(message.data or {}, 20000)
+            data = self._redact(make_json_serializable_truncated(message.data or {}, 20000))
             with self._lock:
                 run.messages.append({
                     "index": len(run.messages), "step": int(message.step), "sender": message.sender,
                     "recipient": message.recipient, "team": ROLE_TEAM.get(message.sender, "System"),
-                    "kind": message.kind, "content": message.content, "data": data,
+                    "kind": message.kind, "content": self._redact(message.content), "data": data,
                     "timestamp": float(message.timestamp), "files": files,
                 })
                 run.current_step = int(message.step)
@@ -375,10 +394,10 @@ class RunManager:
         with self._lock:
             run.step_count = int(result.get("step_count") or run.step_count)
             if result.get("query_analysis") is not None:
-                run.query_analysis = str(result["query_analysis"])
-            run.final_output = _text(result.get("final_output"))
-            run.direct_output = _text(result.get("direct_output"))
-            run.memory = make_json_serializable_truncated(result.get("memory") or {}, 20000)
+                run.query_analysis = self._redact(str(result["query_analysis"]))
+            run.final_output = self._redact(_text(result.get("final_output")))
+            run.direct_output = self._redact(_text(result.get("direct_output")))
+            run.memory = self._redact(make_json_serializable_truncated(result.get("memory") or {}, 20000))
             run.execution_time = result.get("execution_time")
             run.usage_by_model = result.get("usage") or run.usage_by_model
             run.answer_preview = preview(run.direct_output or run.final_output)
@@ -386,7 +405,7 @@ class RunManager:
 
     def _cancelled(self, run: Run, partial: Dict[str, Any]) -> None:
         with self._lock:
-            run.memory = make_json_serializable_truncated(partial.get("memory") or {}, 20000)
+            run.memory = self._redact(make_json_serializable_truncated(partial.get("memory") or {}, 20000))
             run.execution_time = partial.get("execution_time")
             run.usage_by_model = partial.get("usage") or run.usage_by_model
             if self._shutting_down:

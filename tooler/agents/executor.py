@@ -149,7 +149,13 @@ class CommandExecutor(Agent):
                 result[key] = value
             return result
 
-        calls = json.loads(command, parse_constant=reject_constant, object_pairs_hook=unique_object)
+        decoder = json.JSONDecoder(parse_constant=reject_constant, object_pairs_hook=unique_object)
+        text = command.strip()
+        calls, end = decoder.raw_decode(text)
+        # Models sometimes close one bracket too many ('[{...}]}'); tolerate only that.
+        trailing = text[end:].strip()
+        if trailing and set(trailing) - set("]}` \t\r\n"):
+            raise ValueError(f"Unexpected text after the JSON arguments: {trailing[:40]!r}")
         if isinstance(calls, dict):  # be lenient: a single object means one call
             calls = [calls]
         if not isinstance(calls, list) or not 1 <= len(calls) <= MAX_TOOL_CALLS:

@@ -73,6 +73,8 @@ def test_executor_runs_json_argument_batches(tmp_path):
     executor = make_executor(tmp_path)
     assert executor.execute_tool_command("Echo_Tool", '[{"text": "a"}, {"text": "b", "repeat": 3}]') == ["a", "bbb"]
     assert executor.execute_tool_command("Echo_Tool", '{"text": "x"}') == ["x"]  # single object is allowed
+    # A model closing one bracket too many (seen with gpt-4o-mini) still runs.
+    assert executor.execute_tool_command("Echo_Tool", '[{"text": "y"}]}') == ["y"]
 
 
 @pytest.mark.parametrize("command,needle", [
@@ -84,6 +86,8 @@ def test_executor_runs_json_argument_batches(tmp_path):
     ('[{"wrong": 1}]', "argument"),
     ("tool.execute(text='a')", "Expecting value"),
     ("[" * 20 + "]" * 20, "argument object"),
+    ('[{"text": "a"}] and more', "Unexpected text after the JSON"),
+    ('[{"text": "a"}] [{"text": "b"}]', "Unexpected text after the JSON"),
 ])
 def test_executor_rejects_bad_commands(tmp_path, command, needle):
     result = make_executor(tmp_path).execute_tool_command("Echo_Tool", command)
