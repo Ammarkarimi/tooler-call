@@ -10,6 +10,7 @@ arXiv, PubMed, Nature, the open web). Nothing needs a paid search key or a GPU.
 
 - `docs/PAPER_NOTES.md`: what the paper implements, component by component, and where each piece lives here.
 - `docs/RESULTS.md`: what this implementation measured.
+- `tooler serve`: a web app to run the agents and watch them talk, plus an admin console for keys, settings, workflows and benchmarks.
 
 ## How it works
 
@@ -46,7 +47,48 @@ pip install -r requirements.txt        # or: pip install -e .
 cp .env.example .env                   # then put your key in OPENAI_API_KEY
 ```
 
-## Use it
+## Web app and admin console
+
+```bash
+pip install -e .                       # installs the `tooler` command, FastAPI and uvicorn
+tooler serve                           # http://127.0.0.1:8000  (admin console: /admin/)
+```
+
+On first start the server prints a one-time setup link, for example
+`http://127.0.0.1:8000/admin/setup?code=7KQ2-M9XD` (the code is also in
+`.tooler_data/setup_code.txt`). Open it, choose an admin password, and the
+console walks you through adding your OpenAI API key and running a first
+workflow.
+
+- **App** (`/`): ask a question (optionally with an image), pick the model and
+  tools, and watch the agents talk in a live team chat: the plan, each tool
+  call and result (with any images the tools produced), the verifier's
+  CONTINUE/STOP calls, and the final answer. Also run history, the tool cards,
+  and a short explainer.
+- **Admin** (`/admin/`): API keys (OpenAI, plus the optional free NCBI key for
+  PubMed), start workflows and watch them live, every run with its full trace,
+  turn tools on or off and try each one by hand, run the paper's benchmarks and
+  toolset optimization, token use and estimated cost, models, limits, and who
+  may use the app (open, or a shared access code).
+
+Keys are stored in `.tooler_data/settings.json` (file mode 0600) and never sent
+back to the browser; the API only returns a masked form. A key in `.env` or the
+environment works too, and a key saved in the admin console takes precedence.
+The server listens on 127.0.0.1 by default. If you expose it
+(`--host 0.0.0.0`), set an access code in Settings so strangers cannot spend
+your OpenAI credit, and put it behind HTTPS.
+
+The HTTP API is documented in `docs/API.md`. The frontend source is in `web/`
+(React + TypeScript + Vite). The built files are committed in
+`tooler/server/static/`, so you need Node only to change the frontend:
+
+```bash
+cd web && npm install
+npm run dev                            # http://localhost:5173, proxies /api to the server on :8000
+npm run build                          # writes tooler/server/static/
+```
+
+## Command line
 
 ```bash
 # Ask anything. Uses every tool except the Python one, which you add by name.
@@ -176,6 +218,9 @@ tooler/
   baselines.py         zero-shot, CoT, GPT-Functions
   benchmarks/          data loading, splits, scoring, runner
   tools/               the tool cards
+  server/              FastAPI server for the web app and admin console (static/ = built frontend)
+web/                   frontend source: src/app (user app), src/admin (admin console), src/shared
+docs/API.md            HTTP API of the server
 data/images/           example images (benchmark data is in tooler/benchmarks/data/; see THIRD_PARTY_NOTICES.md)
 examples/              custom tool example and saved runs
 ```
