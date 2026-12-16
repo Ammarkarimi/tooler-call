@@ -1,13 +1,17 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@shared/theme.css";
+import "./admin.css";
 import { useAuthMode } from "@shared/api";
+import { App } from "./App";
+import { applyInitialTheme } from "./lib/theme";
 
+// The admin app sends the admin token with every request.
 useAuthMode("admin");
+applyInitialTheme();
 
-// Placeholder: replaced by the admin app.
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <p>Tooler admin app</p>
+    <App />
   </StrictMode>,
 );
