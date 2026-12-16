@@ -32,7 +32,9 @@ SOFTWARE.
 ```
 
 The example images in `data/images/` (`baseball.png`, `car.png`,
-`english.png`) come from the same repository's tool examples.
+`english.png`) come from the same repository's tool examples. The copies in
+`tooler/server/examples/` (used by the web app's example gallery) are the
+same files.
 
 ## Benchmark data (`tooler/benchmarks/data/`)
 

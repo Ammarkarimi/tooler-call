@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import concurrent.futures
+import contextvars
 import json
 import os
 import time
 import traceback
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from ..baselines import chain_of_thought, gpt_functions, zero_shot
 from ..engine import DEFAULT_MODEL, USAGE
@@ -39,19 +40,26 @@ def run_benchmark(task: str, method: str = "octotools", tools: Iterable[str] | s
                   model: str = DEFAULT_MODEL, split: str = "test", n: Optional[int] = None,
                   examples: Optional[List[Dict[str, Any]]] = None, out_dir: Optional[str] = None,
                   workers: int = 4, max_steps: int = 10, max_time: int = 300, judge_model: Optional[str] = "gpt-4o-mini",
-                  verbose: bool = True) -> Dict[str, Any]:
+                  verbose: bool = True, progress_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
+                  should_stop: Optional[Callable[[], bool]] = None, cache_dir: Optional[str] = None) -> Dict[str, Any]:
     """Evaluate ``method`` on ``task`` and return accuracy plus per-example records.
 
     Outputs are written to ``out_dir/<pid>.json``; examples already there are
     reused, so an interrupted run can be resumed.
+
+    ``progress_callback(record)`` is called (from worker threads) as each
+    example finishes. When ``should_stop()`` returns true, examples that have not
+    started yet are skipped; the summary then covers the finished ones and has
+    ``stopped_early: true``. ``cache_dir`` sets where octotools runs keep tool outputs.
     """
     spec = get_task(task)
     tools = [t.strip() for t in (tools.split(",") if isinstance(tools, str) else tools) if t.strip()]
     examples = examples if examples is not None else load_examples(task, split, n)
     solver = None
     if method == "octotools":
+        extra = {"root_cache_dir": cache_dir} if cache_dir else {}
         solver = construct_solver(model, tools, output_types="direct", max_steps=max_steps, max_time=max_time,
-                                  verbose=False)
+                                  verbose=False, **extra)
         tools = solver.available_tools
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
@@ -59,7 +67,15 @@ def run_benchmark(task: str, method: str = "octotools", tools: Iterable[str] | s
     usage_before = USAGE.snapshot()
     start = time.time()
 
-    def work(example: Dict[str, Any]) -> Dict[str, Any]:
+    def work(example: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        if should_stop is not None and should_stop():
+            return None
+        record = evaluate(example)
+        if progress_callback is not None:
+            progress_callback(record)
+        return record
+
+    def evaluate(example: Dict[str, Any]) -> Dict[str, Any]:
         path = os.path.join(out_dir, f"{example['pid']}.json") if out_dir else None
         if path and os.path.exists(path):
             with open(path, encoding="utf-8") as handle:
@@ -83,7 +99,9 @@ def run_benchmark(task: str, method: str = "octotools", tools: Iterable[str] | s
         return record
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        records = list(pool.map(work, examples))
+        # Each example runs in a copy of the caller's context, so USAGE.track() scopes see its LLM calls.
+        futures = [pool.submit(contextvars.copy_context().run, work, example) for example in examples]
+        records = [record for record in (future.result() for future in futures) if record is not None]
 
     usage_after = USAGE.snapshot()
     usage = {m: {k: v - usage_before.get(m, {}).get(k, 0) for k, v in s.items()} for m, s in usage_after.items()}
@@ -92,6 +110,8 @@ def run_benchmark(task: str, method: str = "octotools", tools: Iterable[str] | s
                "n": len(records), "correct": correct, "accuracy": round(100 * correct / max(1, len(records)), 2),
                "errors": sum(1 for r in records if "error" in r), "seconds": round(time.time() - start, 1),
                "usage": {m: u for m, u in usage.items() if any(u.values())}}
+    if len(records) < len(examples):
+        summary["stopped_early"] = True
     if out_dir:
         with open(os.path.join(out_dir, "summary.json"), "w", encoding="utf-8") as handle:
             json.dump(summary, handle, indent=2)

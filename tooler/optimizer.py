@@ -48,23 +48,41 @@ def greedy_toolset_search(base_tools: List[str], candidate_tools: Iterable[str],
             "deltas": deltas, "beneficial_tools": beneficial, "optimized_toolset": optimized}
 
 
+class _Stopped(Exception):
+    """Raised inside the search when ``should_stop()`` turns true."""
+
+
 def optimize_toolset(task: str, candidate_tools: Iterable[str], base_tools: Optional[List[str]] = None,
                      model: str = DEFAULT_MODEL, n: Optional[int] = None, workers: int = 4, max_steps: int = 10,
-                     max_time: int = 300, out_dir: Optional[str] = None, verbose: bool = True) -> Dict[str, Any]:
-    """Run Algorithm 1 for a bundled task on its validation split."""
+                     max_time: int = 300, out_dir: Optional[str] = None, verbose: bool = True,
+                     progress_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
+                     should_stop: Optional[Callable[[], bool]] = None,
+                     cache_dir: Optional[str] = None) -> Dict[str, Any]:
+    """Run Algorithm 1 for a bundled task on its validation split.
+
+    ``progress_callback``, ``should_stop`` and ``cache_dir`` are passed to :func:`run_benchmark`.
+    If the search is stopped, the report holds the toolsets evaluated so far
+    (``runs``) and ``stopped_early: true``.
+    """
     base_tools = base_tools or list(DEFAULT_BASE_TOOLS)
     examples = load_examples(task, "validation", n)
     runs: Dict[str, Any] = {}
 
     def accuracy(toolset: List[str]) -> float:
+        if should_stop is not None and should_stop():
+            raise _Stopped
         label = "+".join(sorted(toolset))
         run_dir = os.path.join(out_dir, label) if out_dir else None
         result = run_benchmark(task, "octotools", toolset, model=model, examples=examples, out_dir=run_dir,
-                               workers=workers, max_steps=max_steps, max_time=max_time, verbose=verbose)
+                               workers=workers, max_steps=max_steps, max_time=max_time, verbose=verbose,
+                               progress_callback=progress_callback, should_stop=should_stop, cache_dir=cache_dir)
         runs[label] = result["summary"]
         return result["summary"]["accuracy"]
 
-    report = greedy_toolset_search(base_tools, candidate_tools, accuracy, verbose=verbose)
+    try:
+        report = greedy_toolset_search(base_tools, candidate_tools, accuracy, verbose=verbose)
+    except _Stopped:
+        report = {"base_tools": list(base_tools), "stopped_early": True}
     report.update({"task": task, "model": model, "n_validation": len(examples), "runs": runs})
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)

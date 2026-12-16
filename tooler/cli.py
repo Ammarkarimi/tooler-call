@@ -5,12 +5,14 @@ Commands
   tools     List the tool cards and which tools are available.
   bench     Evaluate a method on a bundled benchmark (gameof24, medqa, mmlu-pro).
   optimize  Run task-specific toolset optimization (Algorithm 1) on the validation split.
+  serve     Run the web server: the user app at / and the admin app at /admin/.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
 from .engine import DEFAULT_MODEL, USAGE
@@ -83,6 +85,23 @@ def cmd_optimize(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    try:
+        from .server.serve import serve
+    except ImportError as exc:
+        print(f"The web server needs extra packages ({exc}): pip install fastapi uvicorn python-multipart",
+              file=sys.stderr)
+        return 1
+    if args.data_dir:
+        os.environ["TOOLER_HOME"] = os.path.abspath(os.path.expanduser(args.data_dir))
+    shown_host = "127.0.0.1" if args.host in ("0.0.0.0", "::", "") else args.host
+    if ":" in shown_host:
+        shown_host = f"[{shown_host}]"
+    # Read by the app at startup (also in the reloader's worker process) to print its URLs and setup link.
+    os.environ["TOOLER_PUBLIC_URL"] = f"http://{shown_host}:{args.port}"
+    return serve(args.host, args.port, reload=args.reload)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="tooler", description="OctoTools-style agents with extensible tools.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -126,6 +145,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", default=None, help="Directory for run outputs and the report")
     _add_common(p)
     p.set_defaults(func=cmd_optimize)
+
+    p = sub.add_parser("serve", help="Run the web server (user app and admin app)")
+    p.add_argument("--host", default="127.0.0.1", help="Interface to listen on (default 127.0.0.1)")
+    p.add_argument("--port", type=int, default=8000, help="Port (default 8000)")
+    p.add_argument("--data-dir", default=None, help="Data directory (default: $TOOLER_HOME or ./.tooler_data)")
+    p.add_argument("--reload", action="store_true", help="Restart when the code changes (development)")
+    p.set_defaults(func=cmd_serve)
     return parser
 
 
@@ -138,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
         pass
     args = build_parser().parse_args(argv)
     code = args.func(args)
-    if args.command != "tools":
+    if args.command not in ("tools", "serve"):
         print(f"Total token usage: {json.dumps(USAGE.snapshot())}", file=sys.stderr)
     return code
 
