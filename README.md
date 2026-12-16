@@ -71,6 +71,12 @@ workflow.
   toolset optimization, token use and estimated cost, models, limits, and who
   may use the app (open, or a shared access code).
 
+The Python tool starts switched off for web runs: it runs code the model
+writes on your machine, and that code can read any file the server can,
+including the stored keys. Turn it on under **Tools** in the admin console if
+everyone who can reach the app is trusted. Any tool can be switched off the
+same way; the admin can still try it by hand and use it in benchmarks.
+
 Keys are stored in `.tooler_data/settings.json` (file mode 0600) and never sent
 back to the browser; the API only returns a masked form. A key in `.env` or the
 environment works too, and a key saved in the admin console takes precedence.

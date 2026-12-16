@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, CircleCheck, CircleX, FlaskConical, Image as ImageIcon, LoaderCircle, Play, Search, Sparkles, TriangleAlert, Wrench } from "lucide-react";
+import { Ban, ChevronDown, CircleCheck, CircleX, FlaskConical, Image as ImageIcon, LoaderCircle, Play, Search, ShieldAlert, Sparkles, TriangleAlert, Wrench } from "lucide-react";
 import { api, withToken } from "@shared/api";
 import { formatDuration, prettyJson } from "@shared/format";
-import type { AdminSettings, Example, ToolCard, ToolRunResult } from "@shared/types";
+import type { AdminSettings, AdminSettingsPatch, Example, ToolCard, ToolRunResult } from "@shared/types";
 import { ImagePicker, type PickedImage } from "../components/ImagePicker";
 import { toolLabel } from "../components/ToolPicker";
 import { CopyButton, EmptyState, ErrorAlert, PageHeader, Segmented, SkeletonCard, Toggle } from "../components/ui";
 import { useAppData } from "../lib/appdata";
+import { useConfirm } from "../lib/confirm";
 import { errorMessage } from "../lib/errors";
 import { useApi, useDocumentTitle } from "../lib/hooks";
 import { formatJson, initialArguments } from "../lib/toolArgs";
@@ -39,6 +40,8 @@ function TryIt({ tool, examples, models, defaultModel }: { tool: ToolCard; examp
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<ToolRunResult | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
+  // Try it calls the admin endpoint, which also accepts tools turned off for runs.
+  const canTry = tool.available || tool.disabled_by_admin;
 
   const parsed = useMemo((): { ok: true; value: Record<string, unknown> } | { ok: false; error: string } => {
     try {
@@ -136,11 +139,11 @@ function TryIt({ tool, examples, models, defaultModel }: { tool: ToolCard; examp
       )}
 
       <div className="tryit-actions">
-        <button className="btn btn-primary" onClick={run} disabled={running || !parsed.ok || !tool.available}>
+        <button className="btn btn-primary" onClick={run} disabled={running || !parsed.ok || !canTry}>
           {running ? <LoaderCircle size={15} className="spin" /> : <Play size={14} />} Run tool
         </button>
-        {!tool.available && <span className="small text-warning">Unavailable: {tool.unavailable_reason}</span>}
-        {needsImage && tool.available && <span className="small faint">Pick an image first (this tool reads one).</span>}
+        {!canTry && <span className="small text-warning">Unavailable: {tool.unavailable_reason}</span>}
+        {needsImage && canTry && <span className="small faint">Pick an image first (this tool reads one).</span>}
       </div>
 
       {requestError && (
@@ -186,6 +189,8 @@ function ToolItem({
   tool,
   isDefault,
   onToggleDefault,
+  allowed,
+  onToggleAllowed,
   saving,
   examples,
   models,
@@ -194,6 +199,8 @@ function ToolItem({
   tool: ToolCard;
   isDefault: boolean;
   onToggleDefault: (on: boolean) => void;
+  allowed: boolean;
+  onToggleAllowed: (on: boolean) => void;
   saving: boolean;
   examples: Example[];
   models: string[];
@@ -201,11 +208,14 @@ function ToolItem({
 }) {
   const [open, setOpen] = useState(false);
   const meta = Object.entries(tool.user_metadata ?? {});
+  // "Turned off by the admin" is a setting, not a load failure: such a tool can be switched back on.
+  const broken = !tool.available && !tool.disabled_by_admin;
+  const usableInRuns = allowed && !broken;
   return (
     <article className={open ? "card tool-card open" : "card tool-card"}>
       <div className="tool-card-head">
         <button className="tool-card-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls={`tool-${tool.name}`}>
-          <span className={tool.available ? "tool-icon" : "tool-icon tool-icon-off"} aria-hidden>
+          <span className={usableInRuns ? "tool-icon" : "tool-icon tool-icon-off"} aria-hidden>
             <Wrench size={16} />
           </span>
           <span className="tool-card-titles">
@@ -217,11 +227,15 @@ function ToolItem({
           </span>
         </button>
         <div className="tool-card-badges">
-          {tool.available ? (
-            <span className="badge badge-success">Available</span>
-          ) : (
+          {broken ? (
             <span className="badge badge-warning" title={tool.unavailable_reason ?? undefined}>
               Unavailable
+            </span>
+          ) : allowed ? (
+            <span className="badge badge-success">Available</span>
+          ) : (
+            <span className="badge" title="Turned off for runs by the admin">
+              <Ban size={11} /> Off in runs
             </span>
           )}
           {tool.requires_llm && (
@@ -240,17 +254,33 @@ function ToolItem({
             </span>
           )}
         </div>
-        <div className="tool-card-default">
-          <Toggle checked={isDefault} onChange={onToggleDefault} disabled={saving || (!tool.available && !isDefault)} label="Default" />
+        <div className="tool-card-switches">
+          <Toggle checked={usableInRuns} onChange={onToggleAllowed} disabled={saving || broken} label="Allowed in runs" />
+          <Toggle
+            checked={isDefault && usableInRuns}
+            onChange={onToggleDefault}
+            disabled={saving || (!usableInRuns && !isDefault)}
+            label="On by default"
+          />
         </div>
         <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setOpen((o) => !o)} aria-label={open ? "Collapse" : "Expand"}>
           <ChevronDown size={16} className={open ? "rot-180" : undefined} />
         </button>
       </div>
-      {!tool.available && (
+      {broken ? (
         <div className="tool-card-warning">
           <TriangleAlert size={14} aria-hidden /> {tool.unavailable_reason ?? "This tool cannot load on this server."}
         </div>
+      ) : tool.name === PYTHON_TOOL ? (
+        <div className={allowed ? "tool-card-warning tool-card-danger" : "tool-card-warning"}>
+          <ShieldAlert size={14} aria-hidden className="shrink-0" /> {PYTHON_WARNING}
+        </div>
+      ) : (
+        !allowed && (
+          <div className="tool-card-note">
+            <Ban size={13} aria-hidden className="shrink-0" /> Turned off for runs. You can still try it here and use it in benchmark jobs.
+          </div>
+        )
       )}
       {open && (
         <div className="tool-card-body" id={`tool-${tool.name}`}>
@@ -302,6 +332,10 @@ function ToolItem({
 
 type Filter = "all" | "available" | "default";
 
+const PYTHON_TOOL = "Python_Code_Generator_Tool";
+const PYTHON_WARNING =
+  "Runs code written by the model on this server. It can read files the server can read, including your stored keys. Turn on only if you trust everyone who can use the app.";
+
 /** For display only: show newlines inside JSON strings as real line breaks (Copy keeps valid JSON). */
 function readableJson(text: string): string {
   return text.replace(/\\n/g, "\n").replace(/\\t/g, "  ");
@@ -310,6 +344,7 @@ function readableJson(text: string): string {
 export function ToolsPage() {
   useDocumentTitle("Tools");
   const toast = useToast();
+  const confirm = useConfirm();
   const { config, refreshConfig } = useAppData();
   const tools = useApi(() => api.tools(), []);
   const settings = useApi(() => api.admin.settings(), []);
@@ -319,6 +354,41 @@ export function ToolsPage() {
   const [filter, setFilter] = useState<Filter>("all");
 
   const defaults = new Set(settings.data?.default_tools ?? tools.data?.filter((t) => t.enabled_by_default).map((t) => t.name) ?? []);
+
+  const disabled = new Set(settings.data?.disabled_tools ?? tools.data?.filter((t) => t.disabled_by_admin).map((t) => t.name) ?? []);
+
+  const toggleAllowed = async (name: string, allowed: boolean) => {
+    if (!settings.data) return;
+    if (
+      allowed &&
+      name === PYTHON_TOOL &&
+      !(await confirm({ title: "Allow the Python tool in runs?", message: PYTHON_WARNING, confirmLabel: "Allow in runs", danger: true }))
+    ) {
+      return;
+    }
+    const prev = settings.data;
+    const patch: AdminSettingsPatch = {
+      disabled_tools: allowed ? prev.disabled_tools.filter((t) => t !== name) : [...prev.disabled_tools, name],
+    };
+    // A tool runs can't use is no useful default.
+    if (!allowed && prev.default_tools.includes(name) && prev.default_tools.length > 1) {
+      patch.default_tools = prev.default_tools.filter((t) => t !== name);
+    }
+    setSaving(true);
+    settings.setData({ ...prev, ...patch });
+    try {
+      const updated: AdminSettings = await api.admin.updateSettings(patch);
+      settings.setData(updated);
+      void tools.reload(true);
+      void refreshConfig();
+      toast.success(allowed ? `${toolLabel(name)} is allowed in runs` : `${toolLabel(name)} is turned off for runs`);
+    } catch (err) {
+      settings.setData(prev);
+      toast.error("Could not update the tool", err);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const toggleDefault = async (name: string, on: boolean) => {
     if (!settings.data) return;
@@ -343,19 +413,20 @@ export function ToolsPage() {
     }
   };
 
+  const inRuns = (t: ToolCard) => !disabled.has(t.name) && (t.available || t.disabled_by_admin);
   const list = (tools.data ?? []).filter((t) => {
-    if (filter === "available" && !t.available) return false;
+    if (filter === "available" && !inRuns(t)) return false;
     if (filter === "default" && !defaults.has(t.name)) return false;
     const q = query.trim().toLowerCase();
     return !q || t.name.toLowerCase().includes(q) || t.description.toLowerCase().includes(q);
   });
-  const availableCount = (tools.data ?? []).filter((t) => t.available).length;
+  const availableCount = (tools.data ?? []).filter(inRuns).length;
 
   return (
     <div className="page">
       <PageHeader
         title="Tools"
-        description="The tool cards the planner and executor can use. Tools switched on as Default are pre-selected for new runs in the user app and here."
+        description="The tool cards the planner and executor can use. Allowed in runs controls what any run may use; tools on by default are pre-selected for new runs in the user app and here."
       />
       <div className="filter-bar">
         <div className="search-input">
@@ -368,13 +439,13 @@ export function ToolsPage() {
           onChange={setFilter}
           options={[
             { value: "all", label: "All" },
-            { value: "available", label: "Available" },
+            { value: "available", label: "Allowed in runs" },
             { value: "default", label: "Default on" },
           ]}
         />
         {tools.data && (
           <span className="muted small tabular">
-            {tools.data.length} tools · {availableCount} available · {defaults.size} on by default
+            {tools.data.length} tools · {availableCount} allowed in runs · {defaults.size} on by default
           </span>
         )}
       </div>
@@ -395,6 +466,8 @@ export function ToolsPage() {
               tool={tool}
               isDefault={defaults.has(tool.name)}
               onToggleDefault={(on) => toggleDefault(tool.name, on)}
+              allowed={!disabled.has(tool.name)}
+              onToggleAllowed={(on) => toggleAllowed(tool.name, on)}
               saving={saving || !settings.data}
               examples={examples.data ?? []}
               models={config?.models ?? [settings.data?.default_model ?? "gpt-4o"]}

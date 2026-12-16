@@ -167,7 +167,7 @@ export function DashboardPage() {
                 <span className="mono muted health-mono">v{health.data.version}</span>
               </div>
               <div className="health-sub">
-                {config ? `${config.tools.filter((t) => t.available).length} of ${config.tools.length} tools available` : " "}
+                {config ? `${config.tools.filter((t) => t.available).length} of ${config.tools.length} tools allowed in runs` : " "}
               </div>
             </>
           ) : (

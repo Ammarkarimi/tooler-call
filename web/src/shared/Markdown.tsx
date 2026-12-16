@@ -1,7 +1,9 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { tidyMath } from "./mathText";
 
-/** Renders agent output (answers are Markdown). Raw HTML is not rendered. */
+/** Renders agent output (answers are Markdown). Raw HTML is not rendered; LaTeX math
+ *  is turned into readable plain text (see mathText.ts). */
 export function Markdown({ children, className }: { children: string | null | undefined; className?: string }) {
   return (
     <div className={className ? `markdown ${className}` : "markdown"}>
@@ -11,7 +13,7 @@ export function Markdown({ children, className }: { children: string | null | un
           a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noreferrer noopener" />,
         }}
       >
-        {children ?? ""}
+        {tidyMath(children)}
       </ReactMarkdown>
     </div>
   );

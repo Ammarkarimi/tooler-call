@@ -1,5 +1,5 @@
-// Models often answer with LaTeX (\( 3 \times 17 \), \[ ... \], $$ ... $$). The shared
-// Markdown renderer has no math support, so Markdown would eat the backslashes and show
+// Models often answer with LaTeX (\( 3 \times 17 \), \[ ... \], $$ ... $$). The Markdown
+// renderer has no math support, so Markdown would eat the backslashes and show
 // "( 3 \times 17 )". Turn the common cases into readable plain text instead.
 
 const SYMBOLS: Record<string, string> = {

@@ -13,12 +13,20 @@ interface ToolPickerProps {
   /** Tool names to offer as a one-click preset (e.g. the server defaults or a task's official tools). */
   presets?: { label: string; tools: string[] }[];
   disabled?: boolean;
+  /** Benchmark jobs (and Try it) may use tools the admin turned off for runs. */
+  allowAdminDisabled?: boolean;
 }
 
-export function ToolPicker({ tools, value, onChange, presets = [], disabled }: ToolPickerProps) {
+/** Whether a tool can be picked: loaded on the server and, for runs, not turned off by the admin. */
+export function toolUsable(tool: ToolSummary, allowAdminDisabled = false): boolean {
+  return tool.available || (allowAdminDisabled && tool.disabled_by_admin);
+}
+
+export function ToolPicker({ tools, value, onChange, presets = [], disabled, allowAdminDisabled = false }: ToolPickerProps) {
   const selected = new Set(value);
-  const available = tools.filter((t) => t.available);
-  const unavailable = tools.filter((t) => !t.available);
+  const available = tools.filter((t) => toolUsable(t, allowAdminDisabled));
+  const unavailable = tools.filter((t) => !toolUsable(t, allowAdminDisabled));
+  const offInRuns = allowAdminDisabled ? tools.filter((t) => !t.available && t.disabled_by_admin) : [];
 
   const toggle = (name: string) => {
     const next = new Set(selected);
@@ -56,15 +64,16 @@ export function ToolPicker({ tools, value, onChange, presets = [], disabled }: T
       <div className="chips" role="group" aria-label="Tools">
         {tools.map((tool) => {
           const on = selected.has(tool.name);
+          const usable = toolUsable(tool, allowAdminDisabled);
           return (
             <button
               key={tool.name}
               type="button"
               className="chip tool-chip"
               aria-pressed={on}
-              disabled={disabled || !tool.available}
+              disabled={disabled || !usable}
               onClick={() => toggle(tool.name)}
-              title={tool.available ? `${tool.name}\n${tool.description}` : `${tool.name} is unavailable: ${tool.unavailable_reason ?? "unknown reason"}`}
+              title={usable ? `${tool.name}\n${tool.description}` : `${tool.name} is unavailable: ${tool.unavailable_reason ?? "unknown reason"}`}
             >
               {on ? <Check size={13} aria-hidden /> : null}
               {toolLabel(tool.name)}
@@ -74,11 +83,16 @@ export function ToolPicker({ tools, value, onChange, presets = [], disabled }: T
           );
         })}
       </div>
-      {unavailable.length > 0 && (
+      {(unavailable.length > 0 || offInRuns.length > 0) && (
         <ul className="tool-picker-unavailable">
           {unavailable.map((t) => (
             <li key={t.name}>
               <strong>{toolLabel(t.name)}</strong> unavailable: {t.unavailable_reason ?? "unknown reason"}
+            </li>
+          ))}
+          {offInRuns.map((t) => (
+            <li key={t.name}>
+              <strong>{toolLabel(t.name)}</strong> is turned off for runs, but jobs started here may still use it.
             </li>
           ))}
         </ul>

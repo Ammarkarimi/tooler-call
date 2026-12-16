@@ -5,7 +5,7 @@ import { api } from "@shared/api";
 import { formatCost, formatTokens } from "@shared/format";
 import type { AdminSettings, BenchmarkMethod, BenchmarkTask, CreateJobRequest, Job, PublicConfig } from "@shared/types";
 import { JobsTable } from "../components/JobsTable";
-import { ToolPicker, toolLabel } from "../components/ToolPicker";
+import { ToolPicker, toolLabel, toolUsable } from "../components/ToolPicker";
 import { EmptyState, ErrorAlert, Field, PageHeader, Segmented, SkeletonCard, SkeletonRows, isActiveStatus } from "../components/ui";
 import { useAppData } from "../lib/appdata";
 import { useConfirm } from "../lib/confirm";
@@ -178,7 +178,7 @@ function BenchmarkForm({
       {usesTools && (
         <div className="field">
           <span className="label">Tools</span>
-          <ToolPicker tools={config.tools} value={tools} onChange={setTools} presets={[{ label: "Official tools", tools: task.official_tools }]} />
+          <ToolPicker tools={config.tools} value={tools} onChange={setTools} presets={[{ label: "Official tools", tools: task.official_tools }]} allowAdminDisabled />
           <div className="hint">Defaults to the toolset the official repository uses for {task.title}.</div>
         </div>
       )}
@@ -227,7 +227,7 @@ function OptimizeForm({
   setTask: (t: string) => void;
   onStart: (body: CreateJobRequest, summary: string, cost: string) => Promise<void>;
 }) {
-  const available = config.tools.filter((t) => t.available).map((t) => t.name);
+  const available = config.tools.filter((t) => toolUsable(t, true)).map((t) => t.name);
   const defaultCandidates = (t: BenchmarkTask) => t.official_tools.filter((x) => x !== BASE_TOOL && available.includes(x));
   const [base, setBase] = useState<string[]>([BASE_TOOL]);
   const [candidates, setCandidates] = useState<string[]>(defaultCandidates(task));
@@ -310,7 +310,7 @@ function OptimizeForm({
 
       <div className="field">
         <span className="label">Base toolset (D_base)</span>
-        <ToolPicker tools={config.tools} value={base} onChange={setBase} presets={[{ label: "Generalist only", tools: [BASE_TOOL] }]} />
+        <ToolPicker tools={config.tools} value={base} onChange={setBase} presets={[{ label: "Generalist only", tools: [BASE_TOOL] }]} allowAdminDisabled />
       </div>
       <div className="field">
         <span className="label">Candidate tools</span>
@@ -319,6 +319,7 @@ function OptimizeForm({
           value={realCandidates}
           onChange={setCandidates}
           presets={[{ label: "Official tools", tools: defaultCandidates(task) }]}
+          allowAdminDisabled
         />
         <div className="hint">Each candidate costs one more full pass over the validation examples.</div>
       </div>
