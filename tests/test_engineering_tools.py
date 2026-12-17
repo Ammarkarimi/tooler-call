@@ -521,3 +521,61 @@ def test_review_mode_needs_a_pull_request_number(monkeypatch):
 def test_the_ask_agent_can_start_a_review(monkeypatch):
     assert any(f["function"]["name"] == "review_pull_request" for f in github_module.FUNCTIONS)
     assert hasattr(GitHub_Tool, "_fn_review_pull_request")
+
+
+class FakePyPI:
+    def __init__(self, wheel, digest):
+        self.wheel, self.digest, self.asked = wheel, digest, []
+
+    def get(self, url, timeout=None):
+        self.asked.append(url)
+        if url.endswith("/json"):
+            return FakeResponse(200, {"urls": [
+                {"filename": "ruff-0.0.1-py3-none-musllinux_1_2_aarch64.whl", "url": "https://files/arm",
+                 "size": 10, "digests": {"sha256": "x"}},
+                {"filename": "ruff-0.0.1-py3-none-musllinux_1_2_x86_64.whl", "url": "https://files/x86",
+                 "size": len(self.wheel), "digests": {"sha256": self.digest}}]})
+        return FakeResponse(200, body=self.wheel)
+
+
+def fake_wheel():
+    import hashlib
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("ruff-0.0.1.data/scripts/ruff", "#!/bin/sh\necho ruff 0.0.1\n")
+    data = buffer.getvalue()
+    return data, hashlib.sha256(data).hexdigest()
+
+
+@pytest.fixture
+def no_installed_ruff(monkeypatch, tmp_path):
+    from tooler.tools import static_analysis as module
+
+    monkeypatch.setattr(module, "_find_ruff", lambda: None)
+    monkeypatch.setattr(module, "_ruff_version", lambda: "0.0.1")
+    monkeypatch.setattr(module, "_wheel_arch", lambda: "x86_64")
+    monkeypatch.setattr(module.tempfile, "gettempdir", lambda: str(tmp_path))
+    return module
+
+
+def test_ruff_is_downloaded_from_pypi_when_the_host_dropped_it(no_installed_ruff, tmp_path):
+    module = no_installed_ruff
+    data, digest = fake_wheel()
+    pypi = FakePyPI(data, digest)
+    path = module.download_ruff(session=pypi)
+    assert path == str(tmp_path / "tooler-ruff-0.0.1") and open(path).read().startswith("#!/bin/sh")
+    assert pypi.asked == ["https://pypi.org/pypi/ruff/0.0.1/json", "https://files/x86"]
+    assert module.download_ruff(session=pypi) == path and len(pypi.asked) == 2  # cached
+
+
+def test_a_ruff_download_with_the_wrong_checksum_is_refused(no_installed_ruff, monkeypatch):
+    module = no_installed_ruff
+    data, _ = fake_wheel()
+    assert module.download_ruff(session=FakePyPI(data, "0" * 64)) is None
+    assert "SHA-256" in module._download_error
+    monkeypatch.setenv("TOOLER_RUFF_DOWNLOAD", "0")
+    assert Static_Analysis_Tool.check_available()[0] is False
+    monkeypatch.setenv("TOOLER_RUFF_DOWNLOAD", "1")
+    assert Static_Analysis_Tool.check_available() == (True, "")

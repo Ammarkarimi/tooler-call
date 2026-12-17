@@ -274,7 +274,11 @@ All five are opt-in (see above) and keep to the executor's time limit.
   SQL built from strings, unsafe pickle and YAML, disabled TLS checks,
   hard-coded passwords, weak hashes). Findings come with severity, the source
   line and a link. `focus` picks `bugs`, `security`, `style` or `all`. Ruff
-  runs with `--isolated`, so a repository's own configuration is ignored.
+  runs with `--isolated`, so a repository's own configuration is ignored. On
+  hosts that drop installed executables (Vercel keeps the `ruff` package but
+  not its binary), the same Ruff version's static build is downloaded from its
+  PyPI wheel on first use and checked against PyPI's SHA-256
+  (`TOOLER_RUFF_DOWNLOAD=0` turns this off).
 - **StackOverflow_Search_Tool** finds questions matching an error message (a
   pasted traceback works: paths, line numbers and addresses are stripped) or a
   how-to question, and returns the accepted and top-voted answers with their

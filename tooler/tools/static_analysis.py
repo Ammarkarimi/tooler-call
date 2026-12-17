@@ -3,21 +3,33 @@
 Ruff only reads the code; nothing is executed, so it is safe to run on the server. It runs with
 ``--isolated``: configuration files in the analyzed repository are ignored, so a repository cannot change
 what is checked or point the analyzer elsewhere.
+
+Hosts that drop installed executables from the deployment (Vercel keeps the ``ruff`` package but not its
+``bin/ruff``) get the binary on first use: the same Ruff version's static (musl) build is downloaded from its
+PyPI wheel into the temp folder, checked against PyPI's SHA-256, and reused while the instance lives.
+``TOOLER_RUFF_DOWNLOAD=0`` turns that off.
 """
 
 from __future__ import annotations
 
 import glob
+import hashlib
+import io
 import json
 import os
+import platform
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import zipfile
 from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
+
+import requests
 
 from .base import BaseTool, time_left
 from .github_api import SNAPSHOTS, GitHubClient, GitHubError, list_matching, parse_repo
@@ -67,11 +79,14 @@ def _find_ruff() -> Optional[str]:
     return None
 
 
-def ruff_binary() -> Optional[str]:
-    """The Ruff executable, made executable in /tmp if the deployment lost its permission bits."""
-    path = _find_ruff()
-    if not path:
-        return None
+RUFF_VERSION_FALLBACK = "0.17.7"
+PYPI = "https://pypi.org/pypi"
+MAX_WHEEL = 40 * 1024 * 1024
+_download_lock = threading.Lock()
+_download_error = ""
+
+
+def _make_executable(path: str) -> Optional[str]:
     if os.access(path, os.X_OK):
         return path
     copy = os.path.join(tempfile.gettempdir(), "tooler-ruff")
@@ -82,6 +97,78 @@ def ruff_binary() -> Optional[str]:
         return copy
     except OSError:
         return None
+
+
+def _ruff_version() -> str:
+    try:
+        from importlib.metadata import version
+
+        return version("ruff")
+    except Exception:
+        return RUFF_VERSION_FALLBACK
+
+
+def _wheel_arch() -> Optional[str]:
+    if not sys.platform.startswith("linux"):
+        return None
+    return {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}.get(
+        platform.machine().lower())
+
+
+def download_allowed() -> bool:
+    off = os.getenv("TOOLER_RUFF_DOWNLOAD", "1").strip().lower() in ("0", "false", "no", "off")
+    return not off and _wheel_arch() is not None
+
+
+def download_ruff(timeout: float = 30.0, session: Any = None) -> Optional[str]:
+    """Ruff's static binary from its PyPI wheel, cached in the temp folder; None (see _download_error) on failure."""
+    global _download_error
+    version, arch = _ruff_version(), _wheel_arch()
+    target = os.path.join(tempfile.gettempdir(), f"tooler-ruff-{version}")
+    if os.path.isfile(target) and os.access(target, os.X_OK):
+        return target
+    if not arch:
+        _download_error = "no Ruff build for this platform"
+        return None
+    http = session or requests
+    with _download_lock:
+        if os.path.isfile(target) and os.access(target, os.X_OK):
+            return target
+        try:
+            meta = http.get(f"{PYPI}/ruff/{version}/json", timeout=min(10.0, timeout)).json()
+            wheel = next(u for u in meta.get("urls") or []
+                         if u.get("filename", "").endswith(f"musllinux_1_2_{arch}.whl"))
+            if int(wheel.get("size") or 0) > MAX_WHEEL:
+                raise ValueError("the wheel is unexpectedly large")
+            response = http.get(wheel["url"], timeout=timeout)
+            response.raise_for_status()
+            data = response.content
+            if hashlib.sha256(data).hexdigest() != (wheel.get("digests") or {}).get("sha256"):
+                raise ValueError("the download does not match PyPI's SHA-256")
+            with zipfile.ZipFile(io.BytesIO(data)) as wheel_zip:
+                binary = wheel_zip.read(f"ruff-{version}.data/scripts/ruff")
+            partial = f"{target}.{os.getpid()}.part"
+            with open(partial, "wb") as handle:
+                handle.write(binary)
+            os.chmod(partial, 0o755)
+            os.replace(partial, target)
+            _download_error = ""
+            return target
+        except (requests.RequestException, StopIteration, KeyError, ValueError, OSError, zipfile.BadZipFile) as exc:
+            _download_error = f"{type(exc).__name__}: {str(exc)[:160]}" if str(exc) else type(exc).__name__
+            return None
+
+
+def ruff_binary(download: bool = False, timeout: float = 30.0) -> Optional[str]:
+    """The Ruff executable: installed, or (with ``download``) fetched from PyPI on hosts that drop it."""
+    path = _find_ruff()
+    if path:
+        found = _make_executable(path)
+        if found:
+            return found
+    if download and download_allowed():
+        return download_ruff(timeout)
+    return None
 
 
 def severity(code: str) -> str:
@@ -102,9 +189,10 @@ RANK = {"high": 0, "medium": 1, "low": 2, "style": 3}
 
 
 def run_ruff(root: str, rules: List[str], timeout: float) -> Tuple[List[Dict[str, Any]], str]:
-    binary = ruff_binary()
+    binary = ruff_binary(download=True, timeout=max(5.0, min(30.0, timeout - 5)))
     if not binary:
-        raise RuntimeError("Ruff is not installed on the server (pip install ruff).")
+        detail = f" (download failed: {_download_error})" if _download_error else ""
+        raise RuntimeError(f"Ruff is not available on the server{detail}.")
     version = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=10).stdout.strip()
     command = [binary, "check", "--isolated", "--no-cache", "--output-format", "json", "--exit-zero",
                "--target-version", "py312", "--select", ",".join(rules), "--ignore", ",".join(IGNORE),
@@ -163,8 +251,8 @@ class Static_Analysis_Tool(BaseTool):
 
     @classmethod
     def check_available(cls) -> Tuple[bool, str]:
-        if ruff_binary():
-            return True, ""
+        if ruff_binary() or download_allowed():
+            return True, ""  # downloaded on first use where the host dropped the binary
         return False, "Ruff is not installed on the server (pip install ruff)."
 
     def execute(self, code: str = "", repo: str = "", paths: str = "", focus: str = "default") -> Dict[str, Any]:

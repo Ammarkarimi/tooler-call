@@ -329,12 +329,12 @@ def _automated_checks(client: GitHubClient, snapshot: Snapshot, changes: List[Fi
 
 def _ruff(snapshot: Snapshot, changes: List[FileChange], remaining: Callable[[], float], notes: List[str],
           checked: List[str]) -> List[Finding]:
-    from .static_analysis import FOCUS, run_ruff, ruff_binary, severity
+    from .static_analysis import FOCUS, download_allowed, run_ruff, ruff_binary, severity
 
     python = [c for c in changes if c.path.endswith(".py") and c.head is not None and c.added]
     if not python:
         return []
-    if not ruff_binary():
+    if not (ruff_binary() or download_allowed()):
         notes.append("Ruff is not installed on the server, so changed Python files were not linted.")
         return []
     found: List[Finding] = []
