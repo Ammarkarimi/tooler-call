@@ -76,7 +76,7 @@ secrets), `secret.key`, `runs/<run_id>/run.json` (+ tool output files in
 `runs/<run_id>/cache/`), `uploads/`, `jobs/<job_id>/`.
 
 Secrets entered in the admin app are stored in `settings.json` and exported to
-the process environment (`OPENAI_API_KEY`, `NCBI_API_KEY`) so the framework
+the process environment (`OPENAI_API_KEY`, `NCBI_API_KEY`, `GITHUB_TOKEN`) so the framework
 picks them up. A stored value overrides a value that came from the
 environment/.env; deleting the stored value falls back to the environment.
 **Secret values are never returned by the API** — only a masked form such as
@@ -114,6 +114,8 @@ PublicConfig {
   tools: ToolSummary[]             // every known tool (also unavailable ones)
   limits: Limits
   share_verifier_feedback: boolean // default for the extension flag
+  python_runner: "sandbox" | "local" // where Python_Code_Generator_Tool runs code: OpenAI's code
+                                     // interpreter (server default; always on Vercel) or this server
 }
 ToolSummary { name, description, available: boolean, unavailable_reason: string|null,
               load_with_all: boolean, requires_llm: boolean, accepts_image: boolean,
@@ -340,7 +342,7 @@ from `TOOLER_ADMIN_PASSWORD`.
 
 ```ts
 SecretStatus {
-  name: "OPENAI_API_KEY" | "NCBI_API_KEY"
+  name: "OPENAI_API_KEY" | "NCBI_API_KEY" | "GITHUB_TOKEN"
   label: string                    // "OpenAI API key", "NCBI (PubMed) API key"
   description: string              // what it is for and where to get it (free for NCBI)
   required: boolean                // true for OPENAI_API_KEY

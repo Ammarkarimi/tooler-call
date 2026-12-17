@@ -20,6 +20,7 @@ import json
 import math
 import os
 import re
+import time
 import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
@@ -27,6 +28,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from ..conversation import Conversation, dumps_result
 from ..formatters import ToolCommand
 from ..toolbox import Toolbox
+from ..tools.base import set_tool_deadline
 from ..utils import make_json_serializable_truncated, shorten
 from .base import Agent
 
@@ -177,8 +179,11 @@ class CommandExecutor(Agent):
 
     def _call_with_timeout(self, tool: Any, arguments: dict) -> Any:
         pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-        # Copy the context so per-run usage tracking sees LLM calls made by tools.
-        future = pool.submit(contextvars.copy_context().run, tool.execute, **arguments)
+        # Copy the context so per-run usage tracking sees LLM calls made by tools,
+        # and tell the tool when it must be done.
+        context = contextvars.copy_context()
+        context.run(set_tool_deadline, time.monotonic() + self.max_time)
+        future = pool.submit(context.run, tool.execute, **arguments)
         try:
             return future.result(timeout=self.max_time)
         except concurrent.futures.TimeoutError:

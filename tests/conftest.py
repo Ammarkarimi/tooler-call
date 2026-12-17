@@ -42,3 +42,13 @@ def fake_engine():
 
     yield install
     set_engine_factory(None)
+
+
+@pytest.fixture(autouse=True)
+def restore_python_runner():
+    """The server picks the sandbox runner for the Python tool; do not let that leak into other tests."""
+    from tooler.tools import python_code_generator as module
+
+    saved = (module._default_runner, module._forced)
+    yield
+    module._default_runner, module._forced = saved

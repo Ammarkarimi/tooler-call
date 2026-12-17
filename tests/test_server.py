@@ -16,6 +16,7 @@ from tooler.engine import USAGE
 from tooler.formatters import MemoryVerification, NextStep, QueryAnalysis, ToolCommand
 from tooler.server import create_app
 from tooler.server import routes_runs
+from tooler.server.cloud import vercel_hosting
 from tooler.server import secrets as secrets_mod
 from tooler.server.runs import STOPPED_MESSAGE, Run
 from tooler.server.settings import cost_usd, price_for
@@ -184,15 +185,19 @@ def test_health_config_and_tools(client):
                                                 "hosting": {"name": "server", "jobs": True, "max_time": None}}
     config = client.get("/api/config").json()
     assert set(config) == {"app_name", "version", "api_key_configured", "user_access", "admin_setup_required",
-                           "default_model", "models", "default_tools", "tools", "limits", "share_verifier_feedback"}
+                           "default_model", "models", "default_tools", "tools", "limits", "share_verifier_feedback",
+                           "python_runner"}
+    assert config["python_runner"] == "sandbox"
     assert config["api_key_configured"] is False and config["admin_setup_required"] is True
     assert config["user_access"] == "open" and config["default_model"] in config["models"]
     assert config["limits"] == {"max_steps_default": 10, "max_steps_cap": 20, "max_time_default": 300,
                                 "max_time_cap": 1200}
     tools = {t["name"]: t for t in config["tools"]}
     assert tools["Image_Captioner_Tool"]["accepts_image"] and not tools["Wikipedia_Knowledge_Searcher_Tool"]["accepts_image"]
+    # The server runs model-written code in OpenAI's sandbox, so the Python tool is on by default.
     assert tools["Python_Code_Generator_Tool"]["load_with_all"] is False
-    assert "Python_Code_Generator_Tool" not in config["default_tools"]
+    assert tools["Python_Code_Generator_Tool"]["available"] and not tools["Python_Code_Generator_Tool"]["disabled_by_admin"]
+    assert "Python_Code_Generator_Tool" in config["default_tools"]
     assert set(tools["Multiplier_Tool"]) == {"name", "description", "available", "unavailable_reason",
                                              "load_with_all", "requires_llm", "accepts_image", "disabled_by_admin"}
 
@@ -202,6 +207,19 @@ def test_health_config_and_tools(client):
     assert card["demo_commands"][0]["command"].startswith("execution =")
     assert card["user_metadata"] is None and card["enabled_by_default"] is False
     assert cards["Generalist_Solution_Generator_Tool"]["enabled_by_default"] is True
+
+
+def test_python_tool_with_the_local_runner_is_off_until_the_admin_allows_it(monkeypatch, data_dir):
+    monkeypatch.setenv("TOOLER_PYTHON_RUNNER", "local")
+    with TestClient(create_app(data_dir, load_env=False)) as local:
+        config = local.get("/api/config").json()
+        tools = {t["name"]: t for t in config["tools"]}
+        assert config["python_runner"] == "local"
+        assert tools["Python_Code_Generator_Tool"]["disabled_by_admin"] is True
+        assert "Python_Code_Generator_Tool" not in config["default_tools"]
+    # Serverless hosting never runs it locally, whatever the environment says.
+    with TestClient(create_app(data_dir, load_env=False, hosting=vercel_hosting(300))) as hosted:
+        assert hosted.get("/api/config").json()["python_runner"] == "sandbox"
 
 
 def test_examples_and_their_images(client):
@@ -751,8 +769,9 @@ def test_admin_tool_runner(client, admin):
     assert client.get("/api/admin/tool-runs/..%2F..%2Fsettings.json/files/x?token=" + token).status_code == 404
 
 
-def test_admin_can_turn_tools_off_for_web_runs(fake_engine, client, with_key):
-    # The Python tool runs model-written code on the server, so it starts switched off.
+def test_admin_can_turn_tools_off_for_web_runs(fake_engine, client, with_key, monkeypatch):
+    # With the local runner the Python tool runs model-written code on the server, so it starts switched off.
+    monkeypatch.setenv("TOOLER_PYTHON_RUNNER", "local")
     config = client.get("/api/config").json()
     python = next(t for t in config["tools"] if t["name"] == "Python_Code_Generator_Tool")
     assert python["available"] is False and python["disabled_by_admin"] is True

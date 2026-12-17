@@ -5,6 +5,7 @@ import {
   Box,
   Brain,
   CodeXml,
+  FolderGit2,
   Globe,
   GraduationCap,
   Image as ImageIcon,
@@ -51,6 +52,7 @@ const ICONS: Record<string, LucideIcon> = {
   Pubmed_Search_Tool: Stethoscope,
   Nature_News_Fetcher_Tool: Newspaper,
   URL_Text_Extractor_Tool: LinkIcon,
+  GitHub_Tool: FolderGit2,
 };
 
 export function toolIcon(name: string | null | undefined): LucideIcon {

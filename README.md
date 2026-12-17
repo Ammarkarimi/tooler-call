@@ -65,17 +65,22 @@ workflow.
   call and result (with any images the tools produced), the verifier's
   CONTINUE/STOP calls, and the final answer. Also run history, the tool cards,
   and a short explainer.
-- **Admin** (`/admin/`): API keys (OpenAI, plus the optional free NCBI key for
-  PubMed), start workflows and watch them live, every run with its full trace,
+- **Admin** (`/admin/`): API keys (OpenAI, plus optional free keys for
+  PubMed and GitHub), start workflows and watch them live, every run with its full trace,
   turn tools on or off and try each one by hand, run the paper's benchmarks and
   toolset optimization, token use and estimated cost, models, limits, and who
   may use the app (open, or a shared access code).
 
-The Python tool starts switched off for web runs: it runs code the model
-writes on your machine, and that code can read any file the server can,
-including the stored keys. Turn it on under **Tools** in the admin console if
-everyone who can reach the app is trusted. Any tool can be switched off the
-same way; the admin can still try it by hand and use it in benchmarks.
+The web server runs the Python tool's code in OpenAI's hosted code
+interpreter, a sandbox on OpenAI's side with no internet access. Code written
+by the model therefore never runs on your server and cannot read its files or
+stored keys, so the tool is on by default. Each run that uses it starts one
+sandbox session, billed by OpenAI (about $0.03 per session at the time of
+writing, plus tokens). To run the code on the server instead, as the library
+and CLI do, set `TOOLER_PYTHON_RUNNER=local`; the tool is then off for web
+runs until you turn it on under **Tools**, because that code could read
+everything the server can. Any tool can be switched off under **Tools**; the
+admin can still try it by hand and use it in benchmarks.
 
 Keys are stored in `.tooler_data/settings.json` (file mode 0600) and never sent
 back to the browser; the API only returns a masked form. A key in `.env` or the
@@ -120,6 +125,8 @@ What is different on Vercel:
   admin console shows these limits. A run keeps working after the page that
   started it closes, and is stopped with a clear message before the time
   limit. If you change `maxDuration`, set `TOOLER_MAX_DURATION` to match.
+- The Python tool always uses the OpenAI sandbox there (`TOOLER_PYTHON_RUNNER`
+  is ignored), since local code could read `BLOB_READ_WRITE_TOKEN`.
 - Benchmarks and toolset optimization take far longer than that, so they are
   turned off there. Run them on your own machine with `tooler serve` or
   `tooler benchmark`.
@@ -169,7 +176,7 @@ Main options (`construct_solver` and the CLI): `llm_engine_name` / `--model`
 | Tool | Backend | vs. official |
 |---|---|---|
 | Generalist_Solution_Generator_Tool | OpenAI | same (the paper's base tool) |
-| Python_Code_Generator_Tool | OpenAI + local Python process | same; isolated process, must be enabled by name |
+| Python_Code_Generator_Tool | OpenAI + local Python process, or OpenAI's code interpreter sandbox (web server) | same; isolated process or sandbox, must be enabled by name |
 | Image_Captioner_Tool | OpenAI vision | same |
 | Relevant_Patch_Zoomer_Tool | OpenAI vision + Pillow | same |
 | Text_Detector_Tool | OpenAI vision | replaces EasyOCR (approximate boxes) |
@@ -180,6 +187,47 @@ Main options (`construct_solver` and the CLI): `llm_engine_name` / `--model`
 | Pubmed_Search_Tool | NCBI E-utilities | same |
 | Nature_News_Fetcher_Tool | nature.com | same |
 | URL_Text_Extractor_Tool | HTTP | same, and refuses internal addresses |
+| GitHub_Tool | GitHub REST API + archive download, OSV.dev, OpenAI | new: repository audits and GitHub questions |
+
+### GitHub_Tool
+
+A GitHub specialist the planner can call like any other tool. It reads public
+repositories and needs no GitHub key.
+
+- **Audit** (`mode="audit"`, or a request such as "find the flaws in this
+  repo"): downloads the repository once as an archive (no API requests), then
+  runs automated checks: leaked secrets (shown masked), risky GitHub Actions
+  workflows (pull-request code run with secrets, script injection, unpinned
+  actions, missing permissions), Dockerfiles, about 40 code patterns across
+  Python, JavaScript, PHP, Go, Java, Ruby, C and shell, project hygiene
+  (license, tests, CI, README), and known vulnerabilities in pinned
+  dependencies from lockfiles (via OSV.dev). An AI review then dismisses false
+  alarms it can rule out and adds problems it can quote from the code;
+  claims whose quoted code is not in the file are dropped. The result is a
+  Markdown report sorted by severity, with links to the exact lines.
+- **Ask** (any other request): an agent with 21 read-only functions:
+  repository facts, file listing, reading and searching code, issues, pull
+  requests and their diffs, commits, comparing refs, releases, Actions runs,
+  contributors, branches, and searching GitHub for repositories, issues and
+  users.
+
+```python
+from tooler.tools.github import GitHub_Tool
+tool = GitHub_Tool(model_string="gpt-4o")
+print(tool.execute(query="Find security flaws", repo="owner/name")["answer"])
+print(tool.execute(query="What changed in the latest release?", repo="https://github.com/owner/name")["answer"])
+```
+
+Settings (environment variables, all optional):
+
+| Variable | Effect |
+|---|---|
+| `GITHUB_TOKEN` | Raises GitHub's limit from 60 to 5,000 API requests an hour and enables code search across GitHub. Use a fine-grained token with read-only access to public repositories. It can also be added in the admin console under **API keys**. |
+| `TOOLER_GITHUB_REVIEW_MODEL` | Model for the AI review in audits (default `gpt-5.4-mini`; `run` uses the run's model). If the key cannot use it, the run's model is used. |
+| `TOOLER_GITHUB_ALLOW_PRIVATE` | `1` lets the tool read private repositories the token can see. Leave it off on a shared server: anyone who can start a run could read them. |
+
+The tool cannot create issues, comment, merge or push; asked to, it drafts the
+text instead.
 
 ### Add your own tool
 

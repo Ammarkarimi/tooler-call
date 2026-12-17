@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from ..toolbox import registered_tools
+from ..tools.python_code_generator import current_runner
 from .cloud import SERVER, Hosting, Remote
 from .errors import ApiError
 from .secrets import SECRET_SPECS, env_original, export_env, mask, scrub
@@ -47,6 +48,7 @@ DEFAULT_PRICING: Dict[str, Dict[str, float]] = {
         ("gpt-4o", 2.50, 10.00), ("gpt-4o-mini", 0.15, 0.60), ("gpt-4.1", 2.00, 8.00),
         ("gpt-4.1-mini", 0.40, 1.60), ("gpt-4.1-nano", 0.10, 0.40), ("o4-mini", 1.10, 4.40),
         ("o3", 2.00, 8.00), ("gpt-5", 1.25, 10.00), ("gpt-5-mini", 0.25, 2.00), ("gpt-5-nano", 0.05, 0.40),
+        ("gpt-5.4-mini", 0.75, 4.50),
     ]
 }
 
@@ -61,13 +63,22 @@ CONFIG_KEYS = ("app_name", "default_model", "allowed_models", "default_tools", "
                "user_access", "pricing")
 
 
+PYTHON_TOOL = "Python_Code_Generator_Tool"
+
+
 def default_tool_names() -> List[str]:
-    return [name for name, cls in registered_tools().items() if getattr(cls, "load_with_all", True)]
+    names = [name for name, cls in registered_tools().items() if getattr(cls, "load_with_all", True)]
+    if current_runner() == "sandbox" and PYTHON_TOOL in registered_tools() and PYTHON_TOOL not in names:
+        names.append(PYTHON_TOOL)  # its code runs in OpenAI's sandbox, not here
+    return names
 
 
-# Off for web runs until the admin turns it on: it runs model-written code on the
-# server, which can read any file the server can (including settings.json).
-DEFAULT_DISABLED_TOOLS = ["Python_Code_Generator_Tool"]
+def default_disabled_tools() -> List[str]:
+    """With the local runner the Python tool is off for web runs until the admin turns it on: it runs
+    model-written code on the server, which can read any file the server can (including settings.json)."""
+    if current_runner() == "sandbox" or PYTHON_TOOL not in registered_tools():
+        return []
+    return [PYTHON_TOOL]
 
 
 def price_for(model: str, pricing: Dict[str, Dict[str, float]]) -> Optional[Dict[str, float]]:
@@ -173,7 +184,7 @@ class SettingsStore:
             "default_model": default_model,
             "allowed_models": unique(DEFAULT_ALLOWED_MODELS + [default_model]),
             "default_tools": default_tool_names(),
-            "disabled_tools": [t for t in DEFAULT_DISABLED_TOOLS if t in registered_tools()],
+            "disabled_tools": default_disabled_tools(),
             "max_steps_default": 10,
             "max_steps_cap": 20,
             "max_time_default": 300,

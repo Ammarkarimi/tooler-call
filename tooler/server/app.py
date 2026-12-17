@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .. import __version__
+from ..tools.python_code_generator import set_default_runner
 from . import routes_admin, routes_public, routes_runs
 from .auth import Auth
 from .catalog import ToolCatalog
@@ -92,6 +93,9 @@ def create_app(data_dir: Optional[str | os.PathLike] = None, *, static_dir: Opti
     if load_env:
         _load_dotenv()
     _redact_access_log()
+    # Web users' questions make the model write code: run it in OpenAI's sandbox, not on this server
+    # (TOOLER_PYTHON_RUNNER=local overrides that; on serverless hosting the sandbox is the only option).
+    set_default_runner("sandbox", force=hosting.serverless)
     data = ensure_dir(Path(data_dir) if data_dir is not None else default_data_dir()).resolve()
     try:
         data.chmod(0o700)

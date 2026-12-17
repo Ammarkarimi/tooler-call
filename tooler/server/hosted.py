@@ -12,6 +12,9 @@ Environment variables:
 * ``TOOLER_ADMIN_PASSWORD`` / ``TOOLER_SECRET_KEY`` - optional, as for ``tooler serve``.
 * ``TOOLER_MAX_DURATION`` - the function's ``maxDuration`` in seconds (default 300, as in ``vercel.json``).
 * ``TOOLER_BLOB_PREFIX`` - folder in the store (default ``tooler/``).
+
+The Python tool always runs its code in OpenAI's code interpreter here (``TOOLER_PYTHON_RUNNER`` is
+ignored): code run in the function could read ``BLOB_READ_WRITE_TOKEN``.
 """
 
 from __future__ import annotations

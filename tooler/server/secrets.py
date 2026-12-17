@@ -29,6 +29,12 @@ SECRET_SPECS: Dict[str, SecretSpec] = {
         "Optional and free. Raises the PubMed search rate limit from 3 to 10 requests per second. "
         "Create one in your NCBI account settings.",
         False, "https://www.ncbi.nlm.nih.gov/account/settings/"),
+    "GITHUB_TOKEN": SecretSpec(
+        "GITHUB_TOKEN", "GitHub token",
+        "Optional and free. GitHub_Tool works without it at 60 GitHub API requests an hour per server; a token "
+        "raises that to 5,000 and enables code search across GitHub. Use a fine-grained token with "
+        "\"Public repositories\" read-only access and no other permissions.",
+        False, "https://github.com/settings/personal-access-tokens/new"),
 }
 
 
@@ -139,4 +145,5 @@ def scrub(text: str, values: List[str]) -> str:
     for value in values:
         if value and len(value) >= 6 and value in text:
             text = text.replace(value, mask(value) or "…")
-    return re.sub(r"\bsk-[A-Za-z0-9_\-]{16,}", lambda m: mask(m.group(0)) or "…", text)
+    return re.sub(r"\bsk-[A-Za-z0-9_\-]{16,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}",
+                  lambda m: mask(m.group(0)) or "…", text)

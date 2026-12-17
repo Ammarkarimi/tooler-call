@@ -12,7 +12,28 @@ or :func:`tooler.toolbox.register_tool`). Nothing else in the framework changes.
 from __future__ import annotations
 
 import os
+import time
+from contextvars import ContextVar
 from typing import Any, Dict, List, Optional, Tuple
+
+# When the current tool call must finish (time.monotonic()), set by the command executor.
+_DEADLINE: ContextVar[Optional[float]] = ContextVar("tooler_tool_deadline", default=None)
+
+
+def set_tool_deadline(deadline: Optional[float]) -> None:
+    """Called by the executor (inside the tool call's context) before ``execute`` runs."""
+    _DEADLINE.set(deadline)
+
+
+def time_left(default: float) -> float:
+    """Seconds the current tool call has left: the executor's timeout, else ``default``.
+
+    Slow tools use it to finish with what they have instead of being cut off.
+    """
+    deadline = _DEADLINE.get()
+    if deadline is None:
+        return default
+    return deadline - time.monotonic()
 
 
 class BaseTool:

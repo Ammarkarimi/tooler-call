@@ -237,7 +237,9 @@ function DefaultsStep({ onBack, onDone }: { onBack: () => void; onDone: () => vo
           presets={[{ label: "Recommended", tools: config.tools.filter((t) => t.load_with_all).map((t) => t.name) }]}
         />
         <div className="hint">
-          The Python tool runs model-written code on this server, so runs can't use it until you allow it on the Tools page.
+          {config.python_runner === "sandbox"
+            ? "The Python tool runs model-written code in OpenAI's isolated code interpreter, not on this server."
+            : "The Python tool runs model-written code on this server, so runs can't use it until you allow it on the Tools page."}
         </div>
       </div>
 

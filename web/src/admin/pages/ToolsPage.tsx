@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { Ban, ChevronDown, CircleCheck, CircleX, FlaskConical, Image as ImageIcon, LoaderCircle, Play, Search, ShieldAlert, Sparkles, TriangleAlert, Wrench } from "lucide-react";
+import { Ban, ChevronDown, CircleCheck, CircleX, FlaskConical, Image as ImageIcon, LoaderCircle, Play, Search, ShieldAlert, ShieldCheck, Sparkles, TriangleAlert, Wrench } from "lucide-react";
 import { api, withToken } from "@shared/api";
 import { formatDuration, prettyJson } from "@shared/format";
-import type { AdminSettings, AdminSettingsPatch, Example, ToolCard, ToolRunResult } from "@shared/types";
+import type { AdminSettings, AdminSettingsPatch, Example, PythonRunner, ToolCard, ToolRunResult } from "@shared/types";
 import { ImagePicker, type PickedImage } from "../components/ImagePicker";
 import { toolLabel } from "../components/ToolPicker";
 import { CopyButton, EmptyState, ErrorAlert, PageHeader, Segmented, SkeletonCard, Toggle } from "../components/ui";
@@ -195,6 +195,7 @@ function ToolItem({
   examples,
   models,
   defaultModel,
+  pythonRunner,
 }: {
   tool: ToolCard;
   isDefault: boolean;
@@ -205,6 +206,7 @@ function ToolItem({
   examples: Example[];
   models: string[];
   defaultModel: string;
+  pythonRunner: PythonRunner;
 }) {
   const [open, setOpen] = useState(false);
   const meta = Object.entries(tool.user_metadata ?? {});
@@ -271,9 +273,13 @@ function ToolItem({
         <div className="tool-card-warning">
           <TriangleAlert size={14} aria-hidden /> {tool.unavailable_reason ?? "This tool cannot load on this server."}
         </div>
-      ) : tool.name === PYTHON_TOOL ? (
+      ) : tool.name === PYTHON_TOOL && pythonRunner === "local" ? (
         <div className={allowed ? "tool-card-warning tool-card-danger" : "tool-card-warning"}>
           <ShieldAlert size={14} aria-hidden className="shrink-0" /> {PYTHON_WARNING}
+        </div>
+      ) : tool.name === PYTHON_TOOL && allowed ? (
+        <div className="tool-card-note">
+          <ShieldCheck size={13} aria-hidden className="shrink-0" /> {PYTHON_SANDBOX_NOTE}
         </div>
       ) : (
         !allowed && (
@@ -335,6 +341,8 @@ type Filter = "all" | "available" | "default";
 const PYTHON_TOOL = "Python_Code_Generator_Tool";
 const PYTHON_WARNING =
   "Runs code written by the model on this server. It can read files the server can read, including your stored keys. Turn on only if you trust everyone who can use the app.";
+const PYTHON_SANDBOX_NOTE =
+  "Runs model-written code in OpenAI's isolated code interpreter: no internet and no access to this server or its keys. Each run that uses it starts one sandbox session (about $0.03 on your OpenAI bill).";
 
 /** For display only: show newlines inside JSON strings as real line breaks (Copy keeps valid JSON). */
 function readableJson(text: string): string {
@@ -346,6 +354,7 @@ export function ToolsPage() {
   const toast = useToast();
   const confirm = useConfirm();
   const { config, refreshConfig } = useAppData();
+  const pythonRunner: PythonRunner = config?.python_runner ?? "local";
   const tools = useApi(() => api.tools(), []);
   const settings = useApi(() => api.admin.settings(), []);
   const examples = useApi(() => api.examples(), []);
@@ -362,6 +371,7 @@ export function ToolsPage() {
     if (
       allowed &&
       name === PYTHON_TOOL &&
+      pythonRunner === "local" &&
       !(await confirm({ title: "Allow the Python tool in runs?", message: PYTHON_WARNING, confirmLabel: "Allow in runs", danger: true }))
     ) {
       return;
@@ -472,6 +482,7 @@ export function ToolsPage() {
               examples={examples.data ?? []}
               models={config?.models ?? [settings.data?.default_model ?? "gpt-4o"]}
               defaultModel={config?.default_model ?? "gpt-4o"}
+              pythonRunner={pythonRunner}
             />
           ))
         )}

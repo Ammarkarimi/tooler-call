@@ -56,7 +56,7 @@ def test_every_builtin_tool_card_is_complete():
 
     toolbox = Toolbox("all,Python_Code_Generator_Tool", model_string="m")
     builtin = [cls.__name__ for cls in BUILTIN_TOOLS]
-    assert len(builtin) == 12 and set(builtin) <= set(toolbox.available_tools)
+    assert len(builtin) == 13 and set(builtin) <= set(toolbox.available_tools)
     for name in builtin:
         card = toolbox.toolbox_metadata[name]
         assert card["tool_name"] == name

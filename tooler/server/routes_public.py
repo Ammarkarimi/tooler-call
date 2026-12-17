@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from starlette.datastructures import UploadFile
 
 from .. import __version__
+from ..tools.python_code_generator import current_runner
 from .deps import ServerContext, client_id, get_ctx, require_user, require_user_q
 from .errors import ApiError, not_found
 from .media import MAX_UPLOAD_BYTES, example_image_path, example_list
@@ -51,6 +52,7 @@ def config(ctx: ServerContext = Depends(get_ctx)) -> Dict[str, Any]:
         "limits": {"max_steps_default": cfg["max_steps_default"], "max_steps_cap": cfg["max_steps_cap"],
                    "max_time_default": cfg["max_time_default"], "max_time_cap": cfg["max_time_cap"]},
         "share_verifier_feedback": cfg["share_verifier_feedback"],
+        "python_runner": current_runner(),
     }
 
 

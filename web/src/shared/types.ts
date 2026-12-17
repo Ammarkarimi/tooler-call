@@ -64,6 +64,8 @@ export interface ToolCard extends ToolSummary {
 
 export type UserAccess = "open" | "code";
 
+export type PythonRunner = "local" | "sandbox";
+
 export interface PublicConfig {
   app_name: string;
   version: string;
@@ -76,6 +78,8 @@ export interface PublicConfig {
   tools: ToolSummary[];
   limits: Limits;
   share_verifier_feedback: boolean;
+  /** Where Python_Code_Generator_Tool runs code: "sandbox" = OpenAI's code interpreter, "local" = this server. */
+  python_runner: PythonRunner;
 }
 
 export interface Example {
