@@ -28,7 +28,7 @@ import re
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
@@ -774,7 +774,24 @@ def _fixed_versions(vuln: Dict[str, Any], name: str) -> List[str]:
             for event in item.get("events") or []:
                 if event.get("fixed"):
                     fixed.append(str(event["fixed"]))
-    return list(dict.fromkeys(fixed))[:3]
+    return list(dict.fromkeys(fixed))[:8]
+
+
+PRERELEASE = re.compile(r"\d(a|b|rc|alpha|beta|dev|pre|preview)[.\-]?\d*|-(alpha|beta|rc|dev|pre|preview|snapshot)",
+                        re.IGNORECASE)
+
+
+def minimal_fix(fixed: List[str], current: str) -> Optional[str]:
+    """The smallest fixed version above ``current`` (stable releases first), e.g. 4.20.0 rather than 5.0.0-beta.3."""
+    above = [f for f in fixed if _version_key(f) > _version_key(current)] or list(fixed)
+    stable = [f for f in above if not PRERELEASE.search(f)] or above
+    return min(stable, key=_version_key) if stable else None
+
+
+def upgrade_target(fixes_per_vuln: List[List[str]], current: str) -> Optional[str]:
+    """The lowest version that fixes every vulnerability that has a fix."""
+    picks = [p for p in (minimal_fix(f, current) for f in fixes_per_vuln if f) if p]
+    return max(picks, key=_version_key) if picks else None
 
 
 def check_vulnerabilities(deps: List[Dependency], time_left: Callable[[], float], findings: List[Finding],
@@ -815,7 +832,7 @@ def check_vulnerabilities(deps: List[Dependency], time_left: Callable[[], float]
         with ThreadPoolExecutor(max_workers=8) as pool:
             details = {k: v for k, v in pool.map(fetch, wanted) if v}
     for dep, ids in hits.items():
-        seen, lines, severities, fixes = set(), [], [], []
+        seen, lines, severities, fixes = set(), [], [], []  # fixes: one list per vulnerability
         for vuln_id in ids:
             vuln = details.get(vuln_id) or {}
             aliases = set(vuln.get("aliases") or [])
@@ -825,7 +842,8 @@ def check_vulnerabilities(deps: List[Dependency], time_left: Callable[[], float]
             severity = _osv_severity(vuln) if vuln else "medium"
             severities.append(severity)
             fixed = _fixed_versions(vuln, dep.name) if vuln else []
-            fixes += fixed
+            fixes.append(fixed)
+            fixed = [minimal_fix(fixed, dep.version)] if fixed else []
             cve = next((a for a in sorted(aliases) if a.startswith("CVE-")), "")
             summary = str(vuln.get("summary") or "").strip()
             lines.append(f"{vuln_id}{f' ({cve})' if cve else ''} [{severity}]"
@@ -833,7 +851,8 @@ def check_vulnerabilities(deps: List[Dependency], time_left: Callable[[], float]
         worst = min(severities, key=lambda s: RANK[s]) if severities else "medium"
         count = len(lines)
         title = f"{dep.name} {dep.version} has {count} known vulnerabilit{'y' if count == 1 else 'ies'}"
-        upgrade = f" Upgrade to {max(fixes, key=_version_key)} or later." if fixes else ""
+        target = upgrade_target(fixes, dep.version)
+        upgrade = f" Upgrade to {target} or later." if target else ""
         findings.append(Finding(worst, "dependency", title, dep.path,
                                 detail="; ".join(lines[:5]) + (f"; and {count - 5} more" if count > 5 else "")
                                        + "." + upgrade, source="osv"))

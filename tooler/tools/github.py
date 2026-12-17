@@ -1,6 +1,6 @@
 """GitHub_Tool: a GitHub specialist agent inside the toolbox.
 
-Give it a request in plain language and, optionally, a repository. Two modes:
+Give it a request in plain language and, optionally, a repository. Three modes:
 
 * **audit** - analyzes a repository for flaws: automated checks for leaked
   secrets, risky GitHub Actions workflows, Dockerfiles, dangerous code patterns
@@ -8,6 +8,9 @@ Give it a request in plain language and, optionally, a repository. Two modes:
   vulnerability database, and a code review by the LLM that checks the
   flagged spots (dropping false alarms) and finds further problems. The result
   is a report sorted by severity, with links to the exact lines.
+* **review** - reviews a pull request: CI status, the audit's checks and Ruff on
+  the changed lines, newly added vulnerable dependencies, and an AI review of the
+  change with a verdict (see ``github_review``).
 * **ask** - anything else about GitHub. An LLM with function calling talks to
   GitHub through ~20 read-only functions (repository facts, files and code
   search, issues, pull requests and their diffs, commits, comparisons,
@@ -41,6 +44,7 @@ from .github_api import (SNAPSHOTS, VENDORED_RE, WEB, GitHubClient, GitHubError,
                          find_repo_url, list_matching, parse_repo)
 from .github_audit import (RANK, Finding, format_findings_for_review, numbered, review_material, run_checks,
                            sort_findings, tree_overview)
+from .github_review import REVIEW_INTENT, find_pull_request, review_pull_request
 
 DEFAULT_BUDGET = 300.0        # seconds, when no executor timeout applies
 # The code review needs a strong, fast model (gpt-5.4-mini: ~10 s, far better at finding real bugs than
@@ -83,6 +87,15 @@ class AuditReview(BaseModel):
     next_steps: List[str] = Field(description="The 3 to 5 most important things to do, most important first.")
 
 
+class PullRequestReview(BaseModel):
+    summary: str = Field(description="Two to four sentences: what the pull request changes and how.")
+    verdict: Literal["approve", "comment", "request_changes"]
+    verdict_reason: str = Field(description="One sentence explaining the verdict.")
+    false_positives: List[int] = Field(description="Numbers of automated findings that are not real problems.")
+    issues: List[ReviewIssue] = Field(description="Real problems in the change (at most 10; none is a fine answer).")
+    suggestions: List[str] = Field(description="Up to 5 non-blocking improvements, such as tests to add.")
+
+
 REVIEW_SYSTEM = (
     "You are a senior software engineer and application security reviewer. You review a GitHub repository for "
     "real, concrete problems and explain them plainly. You only report what the code shown supports, citing the "
@@ -92,6 +105,7 @@ REVIEW_SYSTEM = (
 
 AGENT_SYSTEM = """You are GitHub_Tool, a GitHub expert working for another AI agent that will use your answer.
 Use the functions to look things up; never guess facts about a repository. Call independent functions together in one turn, and stop as soon as you can answer.
+- To review a pull request (find its problems, say whether it is safe to merge), call review_pull_request.
 - To find flaws, bugs or security problems, or to review or analyze a repository's code, call audit_repository (automated checks, a dependency vulnerability lookup and an AI code review). Read files afterwards only if you need more detail.
 - For questions about code, use search_code and read_file: they read a snapshot of the repository and do not use the API rate limit.
 - Cite evidence: file paths with line numbers, issue and pull request numbers, commit SHAs, and links such as https://github.com/OWNER/NAME/blob/REF/PATH#L10.
@@ -120,6 +134,12 @@ FUNCTIONS = [
         "or CI. Returns a report sorted by severity. Takes 15-60 seconds.",
         {"repo": REPO, "focus": {"type": "string", "description": "Optional focus, e.g. 'authentication' or "
                                                                   "'SQL injection'."}}, ["repo"]),
+    _fn("review_pull_request", "Review a pull request like a senior engineer: CI status, automated checks on the "
+        "changed lines (secrets, workflows, risky code, Ruff, newly added vulnerable dependencies) and an AI review "
+        "of the change with a verdict (approve, comment, request changes). Takes 15-40 seconds.",
+        {"repo": REPO, "number": {"type": "integer"},
+         "focus": {"type": "string", "description": "Optional focus, e.g. 'security' or 'error handling'."}},
+        ["repo", "number"]),
     _fn("get_repository", "Facts about a repository: description, stars, forks, languages, license, default branch, "
         "activity dates, topics, latest release and the start of the README.", {"repo": REPO}, ["repo"]),
     _fn("list_files", "List files and folders in a repository (a folder's contents, or paths matching a glob such as "
@@ -205,7 +225,8 @@ class GitHub_Tool(BaseTool):
             tool_description=(
                 "A GitHub specialist agent. It audits a repository for flaws (leaked secrets, security "
                 "vulnerabilities, risky GitHub Actions workflows, vulnerable dependencies, bugs and code quality, "
-                "missing tests, license or CI) and answers any other read-only request about GitHub: summarize a "
+                "missing tests, license or CI), reviews pull requests (CI status, checks on the changed lines and an "
+                "AI code review with a verdict), and answers any other read-only request about GitHub: summarize a "
                 "repository, read and search its code, explain issues, pull requests and their diffs, commits, "
                 "releases, CI runs and contributors, compare branches, and search GitHub for repositories or issues."),
             tool_version="1.0.0",
@@ -214,7 +235,8 @@ class GitHub_Tool(BaseTool):
                          "issues about login', 'What changed in the latest release?').",
                 "repo": "str - The repository as 'owner/name' or a github.com URL (optional when the query asks "
                         "to search GitHub).",
-                "mode": "str - 'audit' to analyze the repository for flaws, 'ask' for any other request, or 'auto' "
+                "mode": "str - 'audit' to analyze the repository for flaws, 'review' to review a pull request "
+                        "(give its number or URL in the query or repo), 'ask' for any other request, or 'auto' "
                         "(default) to decide from the query.",
             },
             output_type=("dict - {'answer': Markdown answer or audit report with links to files and lines, "
@@ -224,6 +246,9 @@ class GitHub_Tool(BaseTool):
                 {"command": 'execution = tool.execute(query="Analyze this repository and find its flaws", '
                             'repo="psf/requests", mode="audit")',
                  "description": "Audit a repository: security, bugs, dependencies, CI and project hygiene."},
+                {"command": 'execution = tool.execute(query="Review PR #6912: is it safe to merge?", '
+                            'repo="psf/requests", mode="review")',
+                 "description": "Review a pull request and give a verdict."},
                 {"command": 'execution = tool.execute(query="Summarize the open issues labeled bug", '
                             'repo="https://github.com/fastapi/fastapi")',
                  "description": "Answer a question about a repository's issues."},
@@ -247,6 +272,7 @@ class GitHub_Tool(BaseTool):
                     "Pass the repository in 'repo'.",
                     "Use mode='audit' for requests to find flaws, bugs or security problems or to review a "
                     "repository; put any focus in the query (e.g. 'focus on authentication').",
+                    "Use mode='review' with a pull request URL or 'PR #123' in the query to review a change.",
                     "Ask one clear request per call; the tool picks the GitHub calls itself.",
                 ],
             },
@@ -295,16 +321,25 @@ class GitHub_Tool(BaseTool):
         deadline = time.monotonic() + max(5.0, time_left(DEFAULT_BUDGET) - 2.0)
         remaining: Callable[[], float] = lambda: deadline - time.monotonic()  # noqa: E731
         client = GitHubClient(time_left=remaining)
-        target = parse_repo(repo) or find_repo_url(query or "")
+        pr_repo, pr_number = find_pull_request(repo, query)
+        target = parse_repo(repo) or pr_repo or find_repo_url(query or "")
         if repo and not target:
             return {"error": f"'{repo}' is not a GitHub repository. Use 'owner/name' or a github.com URL."}
         mode = (mode or "auto").strip().lower()
-        if mode not in ("auto", "audit", "ask"):
+        if mode not in ("auto", "audit", "ask", "review"):
             mode = "auto"
         if mode == "auto":
-            mode = "audit" if target and AUDIT_INTENT.search(query or "") else "ask"
+            if target and pr_number and (REVIEW_INTENT.search(query or "") or not (query or "").strip()
+                                         or find_pull_request(query)[0]):
+                mode = "review"
+            else:
+                mode = "audit" if target and AUDIT_INTENT.search(query or "") else "ask"
         try:
-            if mode == "audit":
+            if mode == "review":
+                if not target or not pr_number:
+                    return {"error": "Which pull request? Give its URL, or the repository and 'PR #123'."}
+                result = review_pull_request(self, client, target, pr_number, query or "", remaining)
+            elif mode == "audit":
                 if not target:
                     return {"error": "Which repository? Pass repo='owner/name' or a github.com URL."}
                 result = self.audit(client, target, query or "", remaining)
@@ -524,6 +559,12 @@ Instructions:
         budget_end = time.monotonic() + max(5.0, remaining() - 12.0)  # leave time to write the answer
         result = self.audit(client, self._repo(repo), focus, lambda: budget_end - time.monotonic())
         return {"report": result["answer"], "counts": result["counts"]}
+
+    def _fn_review_pull_request(self, client: GitHubClient, remaining: Callable[[], float], repo: str,
+                                number: int, focus: str = "") -> Dict[str, Any]:
+        budget_end = time.monotonic() + max(5.0, remaining() - 12.0)  # leave time to write the answer
+        return review_pull_request(self, client, self._repo(repo), int(number), focus,
+                                   lambda: budget_end - time.monotonic())
 
     def _fn_get_repository(self, client: GitHubClient, remaining: Callable[[], float], repo: str) -> Dict[str, Any]:
         owner, name = self._repo(repo)

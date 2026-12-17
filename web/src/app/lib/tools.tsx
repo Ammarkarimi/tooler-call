@@ -4,17 +4,22 @@ import {
   BookOpen,
   Box,
   Brain,
+  Bug,
   CodeXml,
   FolderGit2,
   Globe,
   GraduationCap,
   Image as ImageIcon,
   Link as LinkIcon,
+  MessagesSquare,
   Newspaper,
+  Package,
   ScanEye,
   ScanText,
   Search,
   Stethoscope,
+  Terminal,
+  Workflow,
   Wrench,
   ZoomIn,
   type LucideIcon,
@@ -25,6 +30,7 @@ const NAME_FIXES: Record<string, string> = {
   Arxiv: "arXiv",
   ArXiv: "arXiv",
   Url: "URL",
+  StackOverflow: "Stack Overflow",
 };
 
 /** "Wikipedia_Knowledge_Searcher_Tool" → "Wikipedia Knowledge Searcher". */
@@ -53,6 +59,11 @@ const ICONS: Record<string, LucideIcon> = {
   Nature_News_Fetcher_Tool: Newspaper,
   URL_Text_Extractor_Tool: LinkIcon,
   GitHub_Tool: FolderGit2,
+  Code_Runner_Tool: Terminal,
+  Package_Intelligence_Tool: Package,
+  Static_Analysis_Tool: Bug,
+  StackOverflow_Search_Tool: MessagesSquare,
+  Diagram_Generator_Tool: Workflow,
 };
 
 export function toolIcon(name: string | null | undefined): LucideIcon {

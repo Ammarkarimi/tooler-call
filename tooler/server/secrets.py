@@ -35,6 +35,12 @@ SECRET_SPECS: Dict[str, SecretSpec] = {
         "raises that to 5,000 and enables code search across GitHub. Use a fine-grained token with "
         "\"Public repositories\" read-only access and no other permissions.",
         False, "https://github.com/settings/personal-access-tokens/new"),
+    "STACKEXCHANGE_KEY": SecretSpec(
+        "STACKEXCHANGE_KEY", "Stack Exchange app key",
+        "Optional and free. StackOverflow_Search_Tool works without it at 300 Stack Exchange requests a day per "
+        "server (one search uses two); a key raises that to 10,000. Register an app on Stack Apps and copy its "
+        "\"Key\" (not the client secret).",
+        False, "https://stackapps.com/apps/oauth/register"),
 }
 
 

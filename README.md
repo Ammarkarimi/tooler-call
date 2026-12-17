@@ -187,7 +187,16 @@ Main options (`construct_solver` and the CLI): `llm_engine_name` / `--model`
 | Pubmed_Search_Tool | NCBI E-utilities | same |
 | Nature_News_Fetcher_Tool | nature.com | same |
 | URL_Text_Extractor_Tool | HTTP | same, and refuses internal addresses |
-| GitHub_Tool | GitHub REST API + archive download, OSV.dev, OpenAI | new: repository audits and GitHub questions |
+| GitHub_Tool | GitHub REST API + archive download, OSV.dev, OpenAI | new: repository audits, pull request reviews and GitHub questions |
+| Code_Runner_Tool | OpenAI code interpreter sandbox | new: run and test code in 7 languages, or a repository's tests (opt-in) |
+| Package_Intelligence_Tool | deps.dev, OSV.dev, endoflife.date (free, no keys) | new: package versions, vulnerabilities, licenses, maintenance, end of life (opt-in) |
+| Static_Analysis_Tool | Ruff (runs on the server; reads code, never runs it) | new: bug and security checks for Python (opt-in) |
+| StackOverflow_Search_Tool | Stack Exchange API (free) | new: questions and answers for errors and how-tos (opt-in) |
+| Diagram_Generator_Tool | OpenAI + Kroki (free), or Graphviz in the OpenAI sandbox | new: architecture, flow, sequence, ER and other diagrams as PNG (opt-in) |
+
+The software engineering tools marked opt-in are not part of `all`: name them in
+the toolbox, pick them for a run in the web app, or turn them on by default on
+the admin console's **Tools** page.
 
 ### GitHub_Tool
 
@@ -205,7 +214,15 @@ repositories and needs no GitHub key.
   alarms it can rule out and adds problems it can quote from the code;
   claims whose quoted code is not in the file are dropped. The result is a
   Markdown report sorted by severity, with links to the exact lines.
-- **Ask** (any other request): an agent with 21 read-only functions:
+- **Review** (`mode="review"`, or a request with a pull request URL or
+  "PR #123" and a word such as review, check or safe to merge): reads the pull
+  request, its diff and the CI results for its head commit; runs the audit's
+  checks, Ruff and an OSV.dev lookup of newly added or upgraded dependencies,
+  keeping only what falls on the changed lines; then an AI review of the
+  change with the surrounding code (quoted code is verified) gives a verdict:
+  approve, comment or request changes. About five GitHub API requests; the
+  changed files are read from raw.githubusercontent.com.
+- **Ask** (any other request): an agent with 22 read-only functions:
   repository facts, file listing, reading and searching code, issues, pull
   requests and their diffs, commits, comparing refs, releases, Actions runs,
   contributors, branches, and searching GitHub for repositories, issues and
@@ -216,6 +233,7 @@ from tooler.tools.github import GitHub_Tool
 tool = GitHub_Tool(model_string="gpt-4o")
 print(tool.execute(query="Find security flaws", repo="owner/name")["answer"])
 print(tool.execute(query="What changed in the latest release?", repo="https://github.com/owner/name")["answer"])
+print(tool.execute(query="Review https://github.com/owner/name/pull/42")["answer"])
 ```
 
 Settings (environment variables, all optional):
@@ -223,11 +241,58 @@ Settings (environment variables, all optional):
 | Variable | Effect |
 |---|---|
 | `GITHUB_TOKEN` | Raises GitHub's limit from 60 to 5,000 API requests an hour and enables code search across GitHub. Use a fine-grained token with read-only access to public repositories. It can also be added in the admin console under **API keys**. |
-| `TOOLER_GITHUB_REVIEW_MODEL` | Model for the AI review in audits (default `gpt-5.4-mini`; `run` uses the run's model). If the key cannot use it, the run's model is used. |
+| `TOOLER_GITHUB_REVIEW_MODEL` | Model for the AI review in audits and pull request reviews (default `gpt-5.4-mini`; `run` uses the run's model). If the key cannot use it, the run's model is used. |
 | `TOOLER_GITHUB_ALLOW_PRIVATE` | `1` lets the tool read private repositories the token can see. Leave it off on a shared server: anyone who can start a run could read them. |
 
 The tool cannot create issues, comment, merge or push; asked to, it drafts the
 text instead.
+
+### Software engineering tools
+
+All five are opt-in (see above) and keep to the executor's time limit.
+
+- **Code_Runner_Tool** runs code and tests in OpenAI's code interpreter sandbox
+  (no internet, nothing runs on this server): Python, JavaScript, Go, Java, C,
+  C++ and Bash. Give it `code` and a `task` ("write tests for this function",
+  "why does this crash?"), or a public `repo` (optionally `paths`) to run its
+  tests. The files are uploaded unchanged, the program runs once as given, and
+  the model then works on the task, fixing its own test code up to three
+  times. Tests check the intended behavior, so a failing test reports a bug
+  instead of being bent to match it. Each run that uses it starts one sandbox
+  session (about $0.03 on your OpenAI bill).
+- **Package_Intelligence_Tool** answers "is this dependency safe and current?"
+  for PyPI, npm, Go, Maven, Cargo, NuGet and RubyGems packages
+  (`requests==2.19.0`, `npm:lodash@4.17.15`, `pkg:pypi/django@4.2`): latest
+  version, known vulnerabilities with the smallest fixing version, licenses,
+  deprecation, release activity and the source repository's OpenSSF
+  Scorecard. Runtimes and systems (`python 3.8`, `nodejs 18`, `postgresql 13`)
+  get their support and end-of-life dates. Pass a `manifest`
+  (requirements.txt, package.json, lockfiles, go.mod...) to check a whole file.
+- **Static_Analysis_Tool** runs Ruff on pasted code or a public repository:
+  syntax errors, undefined names, likely bugs (flake8-bugbear, pylint errors)
+  and Bandit's security rules as ported to Ruff (eval/exec, shell injection,
+  SQL built from strings, unsafe pickle and YAML, disabled TLS checks,
+  hard-coded passwords, weak hashes). Findings come with severity, the source
+  line and a link. `focus` picks `bugs`, `security`, `style` or `all`. Ruff
+  runs with `--isolated`, so a repository's own configuration is ignored.
+- **StackOverflow_Search_Tool** finds questions matching an error message (a
+  pasted traceback works: paths, line numbers and addresses are stripped) or a
+  how-to question, and returns the accepted and top-voted answers with their
+  code, authors and links (CC BY-SA attribution). Without a key Stack Exchange
+  allows 300 requests a day per server and a search uses two.
+- **Diagram_Generator_Tool** draws architecture and component diagrams,
+  flowcharts, request flows, sequence, class, ER, state and dependency
+  diagrams as PNG images, from a description (plus code or notes as
+  `context`) or from Graphviz, Mermaid, PlantUML or D2 source. The model writes
+  the source; Kroki renders it; a source with an error goes back to the model
+  with the renderer's message. If Kroki cannot be reached, Graphviz diagrams
+  are rendered with `dot` in the OpenAI sandbox.
+
+| Variable | Effect |
+|---|---|
+| `STACKEXCHANGE_KEY` | A free Stack Exchange app key (register an app on stackapps.com and copy its Key): raises the limit from 300 to 10,000 requests a day. Also under **API keys** in the admin console. |
+| `TOOLER_SANDBOX_MODEL` | Model that drives the sandbox for Code_Runner_Tool and the diagram fallback (default `gpt-5.4-mini`, which follows the steps far more reliably than gpt-4o; `run` uses the run's model). If the key cannot use it, the run's model is used, then `gpt-4.1-mini`. |
+| `TOOLER_KROKI_URL` | Kroki server for diagrams (default `https://kroki.io`, a free public service that receives the diagram source). Point it at a self-hosted Kroki, or set `off` to draw Graphviz diagrams only, in the OpenAI sandbox. |
 
 ### Add your own tool
 

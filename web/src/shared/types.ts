@@ -204,7 +204,7 @@ export interface AdminStatus {
   password_from_env: boolean;
 }
 
-export type SecretName = "OPENAI_API_KEY" | "NCBI_API_KEY";
+export type SecretName = "OPENAI_API_KEY" | "NCBI_API_KEY" | "GITHUB_TOKEN" | "STACKEXCHANGE_KEY";
 
 export interface SecretStatus {
   name: SecretName;

@@ -18,6 +18,8 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.30",
     "python-multipart>=0.0.9",
+    # Static_Analysis_Tool: Ruff's bug and security checks (a single self-contained binary, no plugins).
+    "ruff>=0.17",
     # Vercel hosting (tooler/server/hosted.py): the shared Blob store and the runtime's wait_until hook.
     "vercel-blob>=0.6.4,<0.7; python_version >= '3.11'",
     "vercel-cache>=0.9; python_version >= '3.11'",

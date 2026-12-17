@@ -24,6 +24,7 @@ const ENV_HINT: Record<string, string> = {
   OPENAI_API_KEY: "OPENAI_API_KEY",
   NCBI_API_KEY: "NCBI_API_KEY",
   GITHUB_TOKEN: "GITHUB_TOKEN",
+  STACKEXCHANGE_KEY: "STACKEXCHANGE_KEY",
 };
 
 function TestResult({ result }: { result: KeyTestResult }) {
@@ -298,7 +299,7 @@ export function KeysPage() {
         title="API keys"
         description={
           <>
-            Tooler needs only an OpenAI key. A free NCBI key makes PubMed searches more reliable, and a free GitHub token raises GitHub_Tool's rate limit. Keys are stored in{" "}
+            Tooler needs only an OpenAI key. A free NCBI key makes PubMed searches more reliable, a free GitHub token raises GitHub_Tool's rate limit, and a free Stack Exchange key raises the Stack Overflow tool's daily limit. Keys are stored in{" "}
             <code>settings.json</code> on the server (mode 0600) and exported to the process environment. The API never returns them.
           </>
         }

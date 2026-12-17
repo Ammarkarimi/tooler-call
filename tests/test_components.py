@@ -54,9 +54,10 @@ def test_toolbox_skips_unknown_and_unavailable_tools():
 def test_every_builtin_tool_card_is_complete():
     from tooler.tools import BUILTIN_TOOLS
 
-    toolbox = Toolbox("all,Python_Code_Generator_Tool", model_string="m")
     builtin = [cls.__name__ for cls in BUILTIN_TOOLS]
-    assert len(builtin) == 13 and set(builtin) <= set(toolbox.available_tools)
+    opt_in = [cls.__name__ for cls in BUILTIN_TOOLS if not getattr(cls, "load_with_all", True)]
+    toolbox = Toolbox("all," + ",".join(opt_in), model_string="m")
+    assert len(builtin) == 18 and set(builtin) <= set(toolbox.available_tools)
     for name in builtin:
         card = toolbox.toolbox_metadata[name]
         assert card["tool_name"] == name

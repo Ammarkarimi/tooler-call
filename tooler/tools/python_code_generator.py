@@ -27,12 +27,12 @@ import re
 import subprocess
 import sys
 import tempfile
-import threading
-import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional
 
-from ..engine import USAGE, create_llm_engine, is_reasoning_model
+from ..engine import create_llm_engine
+from . import sandbox
 from .base import BaseTool, time_left
+from .sandbox import CONTAINER_IDLE, SANDBOX_MODEL_FALLBACK, _containers  # noqa: F401 (re-exported)
 
 RUNNERS = ("local", "sandbox")
 _default_runner = "local"
@@ -55,12 +55,6 @@ def current_runner() -> str:
     return value if value in RUNNERS and not _forced else _default_runner
 
 
-# One OpenAI container per run (keyed by the run's output folder), reused while it is alive:
-# containers are billed per session, and runs must not see each other's files.
-CONTAINER_IDLE = 15 * 60
-_containers: Dict[str, Tuple[str, float]] = {}
-_containers_lock = threading.Lock()
-SANDBOX_MODEL_FALLBACK = "gpt-4.1-mini"
 SANDBOX_INSTRUCTIONS = (
     "You solve the task by writing and running Python code with the code interpreter. Always run code; "
     "do not compute results in your head. Print the final result with a descriptive message. If the code fails, "
@@ -208,116 +202,25 @@ Given a query, generate a Python code snippet that performs the specified operat
     # ------------------------------------------------------------------ sandbox (OpenAI code interpreter)
     @staticmethod
     def _client(timeout: float) -> Any:
-        from openai import OpenAI
-
-        return OpenAI(max_retries=2, timeout=timeout)
-
-    def _container_key(self) -> str:
-        return os.path.abspath(self.output_dir)
-
-    def _reusable_container(self) -> Optional[str]:
-        now = time.monotonic()
-        with _containers_lock:
-            for key, (_, used) in list(_containers.items()):
-                if now - used > CONTAINER_IDLE:
-                    del _containers[key]
-            entry = _containers.get(self._container_key())
-            return entry[0] if entry else None
-
-    def _remember_container(self, container_id: Optional[str]) -> None:
-        if container_id:
-            with _containers_lock:
-                _containers[self._container_key()] = (container_id, time.monotonic())
-
-    def _respond(self, client: Any, model: str, query: str, container: Any) -> Any:
-        kwargs: Dict[str, Any] = {}
-        if not is_reasoning_model(model):
-            kwargs["temperature"] = 0
-        return client.responses.create(
-            model=model,
-            instructions=SANDBOX_INSTRUCTIONS,
-            input=query,
-            tools=[{"type": "code_interpreter", "container": container}],
-            tool_choice="required",
-            include=["code_interpreter_call.outputs"],
-            **kwargs,
-        )
+        return sandbox.openai_client(timeout)
 
     def run_in_sandbox(self, query: str) -> Dict[str, Any]:
         """Let the model write and run the code in OpenAI's hosted code interpreter."""
         budget = max(10.0, min(time_left(120.0) - 3, 120.0))
         client = self._client(budget)
-        model = self.model_string or SANDBOX_MODEL_FALLBACK
-        reuse = self._reusable_container()
-        attempts: List[Tuple[str, Any]] = []
-        if reuse:
-            attempts.append((model, reuse))
-        attempts.append((model, {"type": "auto"}))
-        if model != SANDBOX_MODEL_FALLBACK:
-            attempts.append((SANDBOX_MODEL_FALLBACK, {"type": "auto"}))  # the model may not support the tool
-        response, last_error = None, None
-        for attempt_model, container in attempts:
-            try:
-                response = self._respond(client, attempt_model, query, container)
-                model = attempt_model
-                break
-            except Exception as exc:  # expired container, unsupported model, ...
-                last_error = exc
-        if response is None:
-            return {"error": f"The Python sandbox failed: {type(last_error).__name__}: {last_error}"}
-        usage = getattr(response, "usage", None)
-        if usage is not None:
-            USAGE.add(model, getattr(usage, "input_tokens", 0), getattr(usage, "output_tokens", 0))
-
-        cells: List[str] = []
-        logs: List[str] = []
-        container_id: Optional[str] = None
-        files: List[Tuple[str, str, str]] = []
-        for item in getattr(response, "output", None) or []:
-            kind = getattr(item, "type", "")
-            if kind == "code_interpreter_call":
-                container_id = getattr(item, "container_id", None) or container_id
-                if getattr(item, "code", None):
-                    cells.append(item.code.strip())
-                for out in getattr(item, "outputs", None) or []:
-                    if getattr(out, "type", "") == "logs" and getattr(out, "logs", None):
-                        logs.append(out.logs.strip())
-            elif kind == "message":
-                for part in getattr(item, "content", None) or []:
-                    for note in getattr(part, "annotations", None) or []:
-                        if getattr(note, "type", "") == "container_file_citation":
-                            files.append((note.container_id, note.file_id, note.filename))
-        self._remember_container(container_id)
-        answer = (getattr(response, "output_text", "") or "").strip()
-        answer = re.sub(r"\[([^\]]*)\]\(sandbox:[^)]*\)", r"\1", answer)  # links that only work inside the sandbox
+        run = sandbox.run_in_sandbox(client, sandbox.container_key(self.output_dir), self.model_string,
+                                     SANDBOX_INSTRUCTIONS, query)
+        if run.error:
+            return {"error": run.error.replace("The sandbox failed", "The Python sandbox failed")}
         result: Dict[str, Any] = {
-            "code": "\n\n# ---\n\n".join(cells),
-            "printed_output": "\n".join(logs)[-8000:],
-            "result": answer,
+            "code": "\n\n# ---\n\n".join(run.cells),
+            "printed_output": run.logs[-8000:],
+            "result": run.answer,
             "runner": "sandbox (OpenAI code interpreter)",
         }
-        if not cells:
+        if not run.cells:
             result["error"] = "The model did not run any code."
-        saved = self._save_files(client, files)
+        saved = sandbox.save_images(client, run, self.output_dir)
         if saved:
             result["files"] = saved
         return result
-
-    def _save_files(self, client: Any, files: List[Tuple[str, str, str]]) -> List[str]:
-        """Download images the code produced into the run's folder (the apps show them)."""
-        saved: List[str] = []
-        for container_id, file_id, filename in files[:4]:
-            name = os.path.basename(filename or "")
-            if not re.fullmatch(r"[\w.-]{1,80}\.(png|jpe?g|gif|webp)", name, re.IGNORECASE):
-                continue
-            try:
-                data = client.containers.files.content.retrieve(file_id, container_id=container_id).read()
-            except Exception:
-                continue
-            if not data or len(data) > 10 * 1024 * 1024:
-                continue
-            path = os.path.join(self.ensure_output_dir(), name)
-            with open(path, "wb") as handle:
-                handle.write(data)
-            saved.append(path)
-        return saved

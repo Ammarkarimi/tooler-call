@@ -76,7 +76,7 @@ secrets), `secret.key`, `runs/<run_id>/run.json` (+ tool output files in
 `runs/<run_id>/cache/`), `uploads/`, `jobs/<job_id>/`.
 
 Secrets entered in the admin app are stored in `settings.json` and exported to
-the process environment (`OPENAI_API_KEY`, `NCBI_API_KEY`, `GITHUB_TOKEN`) so the framework
+the process environment (`OPENAI_API_KEY`, `NCBI_API_KEY`, `GITHUB_TOKEN`, `STACKEXCHANGE_KEY`) so the framework
 picks them up. A stored value overrides a value that came from the
 environment/.env; deleting the stored value falls back to the environment.
 **Secret values are never returned by the API** — only a masked form such as
@@ -342,7 +342,7 @@ from `TOOLER_ADMIN_PASSWORD`.
 
 ```ts
 SecretStatus {
-  name: "OPENAI_API_KEY" | "NCBI_API_KEY" | "GITHUB_TOKEN"
+  name: "OPENAI_API_KEY" | "NCBI_API_KEY" | "GITHUB_TOKEN" | "STACKEXCHANGE_KEY"
   label: string                    // "OpenAI API key", "NCBI (PubMed) API key"
   description: string              // what it is for and where to get it (free for NCBI)
   required: boolean                // true for OPENAI_API_KEY

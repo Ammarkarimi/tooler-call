@@ -14,13 +14,26 @@
 | Pubmed_Search_Tool                    | NCBI E-utilities (free)         | yes               |
 | Nature_News_Fetcher_Tool              | nature.com (free)               | yes               |
 | URL_Text_Extractor_Tool               | HTTP fetch (free)               | yes               |
-| GitHub_Tool                           | GitHub API + OSV.dev (free) + OpenAI | new: repo audits and GitHub questions |
+| GitHub_Tool                           | GitHub API + OSV.dev (free) + OpenAI | new: repo audits, PR reviews, GitHub questions |
+| Code_Runner_Tool                      | OpenAI code interpreter sandbox | new: run/test code in 7 languages |
+| Package_Intelligence_Tool             | deps.dev + OSV.dev + endoflife.date (free) | new |
+| Static_Analysis_Tool                  | Ruff (local, reads code only)   | new: bug and security lint |
+| StackOverflow_Search_Tool             | Stack Exchange API (free)       | new |
+| Diagram_Generator_Tool                | OpenAI + Kroki (free) / sandbox Graphviz | new |
+
+The software engineering tools (the last five) are opt-in (``load_with_all = False``): runs use them when they are
+picked, or when the admin turns them on by default.
 """
 
 from .base import BaseTool
+from .code_runner import Code_Runner_Tool
+from .diagram import Diagram_Generator_Tool
 from .generalist_solution_generator import Generalist_Solution_Generator_Tool
 from .github import GitHub_Tool
+from .packages import Package_Intelligence_Tool
 from .python_code_generator import Python_Code_Generator_Tool
+from .stackoverflow import StackOverflow_Search_Tool
+from .static_analysis import Static_Analysis_Tool
 from .search import (ArXiv_Paper_Searcher_Tool, Nature_News_Fetcher_Tool, Pubmed_Search_Tool, URL_Text_Extractor_Tool,
                      Web_Search_Tool, Wikipedia_Knowledge_Searcher_Tool)
 from .vision import Image_Captioner_Tool, Object_Detector_Tool, Relevant_Patch_Zoomer_Tool, Text_Detector_Tool
@@ -39,6 +52,11 @@ BUILTIN_TOOLS = [
     Nature_News_Fetcher_Tool,
     URL_Text_Extractor_Tool,
     GitHub_Tool,
+    Code_Runner_Tool,
+    Package_Intelligence_Tool,
+    Static_Analysis_Tool,
+    StackOverflow_Search_Tool,
+    Diagram_Generator_Tool,
 ]
 
 __all__ = ["BaseTool", "BUILTIN_TOOLS"] + [cls.__name__ for cls in BUILTIN_TOOLS]
