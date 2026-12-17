@@ -14,7 +14,8 @@ import time
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from .agents.executor import CommandExecutor
-from .engine import USAGE, create_llm_engine, image_bytes_to_data_url, is_reasoning_model
+from .engine import (USAGE, create_llm_engine, create_with_function_tools, image_bytes_to_data_url,
+                     is_reasoning_model)
 from .toolbox import Toolbox
 from .utils import build_input, make_json_serializable_truncated
 
@@ -95,7 +96,7 @@ def gpt_functions(question: str, image: Optional[str], model: str, enabled_tools
     for _ in range(max_steps):
         if time.time() - start > max_time:
             break
-        response = client.chat.completions.create(model=model, messages=messages, tools=tools, **extra)
+        response = create_with_function_tools(client, model=model, messages=messages, tools=tools, **extra)
         USAGE.add(model, response.usage.prompt_tokens, response.usage.completion_tokens)
         message = response.choices[0].message
         if not message.tool_calls:

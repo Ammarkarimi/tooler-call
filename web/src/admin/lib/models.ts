@@ -11,6 +11,7 @@ export const SUGGESTED_MODELS = [
   "gpt-5",
   "gpt-5-mini",
   "gpt-5-nano",
+  "gpt-6-luna",
 ];
 
 const NOTES: Record<string, string> = {
@@ -22,9 +23,10 @@ const NOTES: Record<string, string> = {
   "o4-mini": "Reasoning model: slower, more careful.",
   o3: "Strong reasoning model; slower and pricier.",
   "o3-mini": "Smaller reasoning model.",
-  "gpt-5": "Latest generation flagship.",
-  "gpt-5-mini": "Latest generation, lower cost.",
-  "gpt-5-nano": "Latest generation, lowest cost.",
+  "gpt-5": "GPT-5 generation flagship.",
+  "gpt-5-mini": "GPT-5 generation, lower cost.",
+  "gpt-5-nano": "GPT-5 generation, lowest cost.",
+  "gpt-6-luna": "GPT-6 generation reasoning model at a very low price.",
 };
 
 export function modelNote(model: string): string {

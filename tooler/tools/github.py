@@ -35,7 +35,7 @@ from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, Field
 
-from ..engine import USAGE, is_reasoning_model
+from ..engine import USAGE, create_with_function_tools, is_reasoning_model
 from .base import BaseTool, time_left
 from .github_api import (SNAPSHOTS, VENDORED_RE, WEB, GitHubClient, GitHubError, Snapshot, fetch_raw_file,
                          find_repo_url, list_matching, parse_repo)
@@ -282,8 +282,9 @@ class GitHub_Tool(BaseTool):
             completion = client.chat.completions.parse(response_format=response_format, **kwargs)
         else:
             if tools:
-                kwargs["tools"] = tools
-            completion = client.chat.completions.create(**kwargs)
+                completion = create_with_function_tools(client, tools=tools, **kwargs)
+            else:
+                completion = client.chat.completions.create(**kwargs)
         usage = getattr(completion, "usage", None)
         if usage is not None:
             USAGE.add(model, getattr(usage, "prompt_tokens", 0) or 0, getattr(usage, "completion_tokens", 0) or 0)

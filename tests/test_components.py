@@ -251,3 +251,72 @@ def test_object_detector_crops_and_filters(tmp_path, fake_engine):
     assert len(result) == 1 and result[0]["box"] == [0, 0, 100, 50]
     with Image.open(result[0]["saved_image_path"]) as crop:
         assert crop.size == (110, 60)
+
+
+# --------------------------------------------------------------------------- #
+# Model families
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("model,reasoning", [
+    ("gpt-4o", False), ("gpt-4o-mini", False), ("gpt-4.1-mini", False), ("o4-mini", True), ("o3", True),
+    ("gpt-5", True), ("gpt-5.4-mini", True), ("gpt-6-luna", True), ("gpt-6.1-sol", True), ("GPT-6-Luna", True),
+])
+def test_reasoning_model_families(model, reasoning):
+    from tooler.engine import is_reasoning_model
+
+    assert is_reasoning_model(model) is reasoning
+
+
+def test_function_tools_retry_without_reasoning_once_per_model(monkeypatch):
+    import httpx
+    import openai
+
+    from tooler import engine
+
+    monkeypatch.setattr(engine, "_TOOLS_WITHOUT_REASONING", set())
+    request = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+    refusal = openai.BadRequestError(
+        "Error code: 400 - Function tools with reasoning_effort are not supported for gpt-6-luna in "
+        "/v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'.",
+        response=httpx.Response(400, request=request), body=None)
+    calls = []
+
+    class Completions:
+        def create(self, **kwargs):
+            calls.append(kwargs)
+            if kwargs["model"] == "gpt-6-luna" and kwargs.get("reasoning_effort") != "none":
+                raise refusal
+            return "ok"
+
+    client = type("Client", (), {"chat": type("Chat", (), {"completions": Completions()})()})()
+    tools = [{"type": "function", "function": {"name": "f", "parameters": {"type": "object", "properties": {}}}}]
+    assert engine.create_with_function_tools(client, model="gpt-6-luna", messages=[], tools=tools) == "ok"
+    assert [c.get("reasoning_effort") for c in calls] == [None, "none"]
+    calls.clear()  # learned: the next request goes straight to reasoning_effort="none"
+    assert engine.create_with_function_tools(client, model="gpt-6-luna", messages=[], tools=tools) == "ok"
+    assert [c.get("reasoning_effort") for c in calls] == ["none"]
+    calls.clear()  # other models are untouched
+    assert engine.create_with_function_tools(client, model="gpt-4o", messages=[], tools=tools) == "ok"
+    assert [c.get("reasoning_effort") for c in calls] == [None]
+
+
+def test_other_bad_requests_are_not_retried(monkeypatch):
+    import httpx
+    import openai
+
+    from tooler import engine
+
+    request = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+    error = openai.BadRequestError("Invalid schema for function 'f'", response=httpx.Response(400, request=request),
+                                   body=None)
+
+    class Completions:
+        calls = 0
+
+        def create(self, **kwargs):
+            Completions.calls += 1
+            raise error
+
+    client = type("Client", (), {"chat": type("Chat", (), {"completions": Completions()})()})()
+    with pytest.raises(openai.BadRequestError):
+        engine.create_with_function_tools(client, model="gpt-6-luna", messages=[], tools=[])
+    assert Completions.calls == 1

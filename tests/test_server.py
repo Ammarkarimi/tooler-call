@@ -441,7 +441,7 @@ def test_pricing_matches_dated_models_by_longest_prefix():
 # --------------------------------------------------------------------------- #
 def test_settings_validation_and_persistence(client, admin, make_client):
     settings = client.get("/api/admin/settings", headers=admin).json()
-    assert settings["allowed_models"] == ["gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4.1-mini", "o4-mini"]
+    assert settings["allowed_models"] == ["gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4.1-mini", "o4-mini", "gpt-6-luna"]
     assert settings["access_code_set"] is False and "access_code" not in settings
     assert settings["pricing"]["gpt-4o-mini"] == {"input_per_million": 0.15, "output_per_million": 0.6}
 

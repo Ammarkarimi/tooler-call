@@ -15,6 +15,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import threading
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -81,9 +82,42 @@ USAGE = UsageTracker()
 
 
 def is_reasoning_model(model: str) -> bool:
-    """Reasoning models reject ``temperature`` and spend tokens on hidden reasoning."""
+    """Reasoning models reject ``temperature`` and spend tokens on hidden reasoning.
+
+    The o-series, and every GPT generation from 5 on (gpt-5*, gpt-6-luna, gpt-6.1-sol, ...).
+    """
     name = model.lower()
-    return name.startswith(("o1", "o3", "o4", "gpt-5"))
+    if name.startswith(("o1", "o3", "o4")):
+        return True
+    match = re.match(r"gpt-(\d+)", name)
+    return bool(match) and int(match.group(1)) >= 5
+
+
+# Models that accept function tools on Chat Completions only with reasoning_effort="none"
+# (the gpt-6 family, for example), learned from the API's error once per model.
+_TOOLS_WITHOUT_REASONING: set = set()
+_TOOLS_REASONING_ERROR = re.compile(r"function tools.{0,80}reasoning|reasoning_effort.{0,80}function tools",
+                                    re.IGNORECASE | re.DOTALL)
+
+
+def create_with_function_tools(client: Any, **kwargs: Any) -> Any:
+    """``client.chat.completions.create`` for a request with function tools.
+
+    Some reasoning models refuse function tools on Chat Completions unless ``reasoning_effort`` is
+    ``"none"``. The first refusal is remembered and the request is sent again with that setting.
+    """
+    import openai
+
+    model = str(kwargs.get("model", ""))
+    if model in _TOOLS_WITHOUT_REASONING and "reasoning_effort" not in kwargs:
+        kwargs["reasoning_effort"] = "none"
+    try:
+        return client.chat.completions.create(**kwargs)
+    except openai.BadRequestError as exc:
+        if "reasoning_effort" in kwargs or not _TOOLS_REASONING_ERROR.search(str(exc)):
+            raise
+        _TOOLS_WITHOUT_REASONING.add(model)
+        return client.chat.completions.create(**kwargs, reasoning_effort="none")
 
 
 def image_bytes_to_data_url(data: bytes) -> str:

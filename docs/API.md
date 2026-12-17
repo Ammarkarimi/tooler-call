@@ -404,7 +404,7 @@ AdminSettings {
 ```
 
 Defaults: `default_model` = `TOOLER_MODEL` env or `gpt-4o`; `allowed_models` =
-`["gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4.1-mini", "o4-mini"]`; `default_tools`
+`["gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4.1-mini", "o4-mini", "gpt-6-luna"]`; `default_tools`
 = every tool with `load_with_all`.
 
 ### `POST /api/admin/tools/{name}/run` (admin)
