@@ -11,6 +11,7 @@ arXiv, PubMed, Nature, the open web). Nothing needs a paid search key or a GPU.
 - `docs/PAPER_NOTES.md`: what the paper implements, component by component, and where each piece lives here.
 - `docs/RESULTS.md`: what this implementation measured.
 - `tooler serve`: a web app to run the agents and watch them talk, plus an admin console for keys, settings, workflows and benchmarks.
+- `notebooks/from_prompt_to_harness.ipynb`: a hands-on notebook for Google Colab, from a first API call to a small harness ([open in Colab](https://colab.research.google.com/github/ammarkarimi/tooler-call/blob/claude/optimistic-dijkstra-pkzoca/notebooks/from_prompt_to_harness.ipynb)).
 
 ## How it works
 
