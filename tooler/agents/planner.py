@@ -261,8 +261,16 @@ Detailed Instructions:
    e) Ambiguities: Are there any unclear or ambiguous results that could be clarified by using another tool?
       - Point out specific ambiguities and suggest which tools could help clarify them.
 
+   f) Deliverables: Does the query ask for something only a tool can make, such as an image, a diagram, a chart, a file or the output of running code?
+      - If a step in the memory has not made it yet, the memory is incomplete: name the tool that makes it and answer CONTINUE. The final answer is written as text and cannot make it.
+
+   g) Repetition: Did the last steps call the same tool with the same or nearly the same input and get the same result?
+      - Calling it again will not add anything: do not suggest it again.
+
 5. Final Determination:
    Based on your thorough analysis, decide if the memory is complete and accurate enough to generate the final output, or if additional tool usage is necessary.
+   - Answer STOP once every part of the query is covered by a result in the memory, every deliverable from f) has been made, and no available tool would add something new.
+   - Do not answer CONTINUE only to re-check a result a tool already returned, or to repeat a call from g).
 
 Response Format:
 

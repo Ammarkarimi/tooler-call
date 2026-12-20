@@ -45,13 +45,21 @@ class CommandGenerator(Agent):
             conversation: Optional[Conversation] = None) -> Tuple[str, str, str]:
         response = self.generate_tool_command(question, image, context, sub_goal, tool_name, tool_metadata)
         analysis, explanation, command = self.extract_explanation_and_command(response)
+        try:
+            CommandExecutor.parse_arguments(command)
+        except Exception as exc:  # one retry, told what was wrong, before the executor sees it
+            response = self.generate_tool_command(question, image, context, sub_goal, tool_name, tool_metadata,
+                                                  previous_error=f"{exc}"[:300])
+            analysis, explanation, command = self.extract_explanation_and_command(response)
         self.say(conversation, "Command Executor", "command",
                  f"{tool_name} with arguments:\n{command}\n\n# {explanation}", step=step,
                  data={"tool_name": tool_name, "analysis": analysis, "explanation": explanation, "command": command})
         return analysis, explanation, command
 
     def generate_tool_command(self, question: str, image: Optional[str], context: str, sub_goal: str,
-                              tool_name: str, tool_metadata: Dict[str, Any]) -> Any:
+                              tool_name: str, tool_metadata: Dict[str, Any], previous_error: str = "") -> Any:
+        retry_note = (f"\nYour previous command could not be read: {previous_error}\nReturn it again as valid JSON.\n"
+                      if previous_error else "")
         prompt_generate_tool_command = f"""
 Task: Prepare arguments for the selected tool. Return data, not executable code.
 
@@ -75,7 +83,10 @@ Instructions:
    Keep nested arrays and objects within {MAX_JSON_DEPTH} levels.
 6. Do not generate preprocessing code. If further processing is needed, explain
    it in analysis and provide only valid arguments for this step's selected tool.
-
+7. Do not paste long earlier results (such as a whole report) into an argument:
+   summarize the parts the tool needs in a few sentences. Escape every double
+   quote inside a string as \\" so the command stays valid JSON.
+{retry_note}
 Examples of command values:
 - One image: [{{"image": "path/to/image.png", "labels": ["baseball"], "threshold": 0.5}}]
 - Multiple calls: [{{"query": "first topic"}}, {{"query": "second topic"}}]

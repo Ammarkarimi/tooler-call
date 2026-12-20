@@ -108,6 +108,22 @@ def test_command_extraction_from_text_and_schema():
     assert parsed[2] == '[{"text": "a"}]'
 
 
+def test_command_generator_retries_once_when_the_command_is_not_json():
+    prompts = []
+    replies = iter([ToolCommand(analysis="a", explanation="e", command='[{"text": "say "hi""}]'),
+                    ToolCommand(analysis="a2", explanation="e2", command='[{"text": "say \\"hi\\""}]')])
+
+    def fake_llm(prompt, response_format=None):
+        prompts.append(prompt)
+        return next(replies)
+
+    generator = CommandGenerator(None)
+    generator._llm = fake_llm
+    analysis, _, command = generator.run("q", None, "c", "g", "Generalist_Solution_Generator_Tool", {})
+    assert len(prompts) == 2 and "could not be read" in prompts[1] and "could not be read" not in prompts[0]
+    assert analysis == "a2" and CommandExecutor.parse_arguments(command) == [{"text": 'say "hi"'}]
+
+
 # --------------------------------------------------------------------------- #
 def test_next_step_parsing_and_tool_name_normalization():
     predictor = ActionPredictor(None, ["Object_Detector_Tool", "Advanced_Object_Detector_Tool"], {})
