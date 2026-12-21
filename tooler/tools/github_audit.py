@@ -164,7 +164,12 @@ def check_secrets(snapshot: Snapshot, findings: List[Finding], time_left: Callab
         if ENV_FILE.search(path) and not ENV_TEMPLATE.search(path):
             values = [line for line in (entry.text or "").splitlines()
                       if re.match(r"\s*[A-Za-z_][A-Za-z0-9_]*\s*=\s*\S", line) and not line.strip().startswith("#")]
-            if entry.text is None or values:
+            if values and is_test(path):
+                findings.append(Finding("low", "secret", "Environment file in the tests", path,
+                                        detail=f"{len(values)} variable(s) are set in a .env file under the tests. It is "
+                                               "most likely test data; check that it holds no real credentials.",
+                                        needs_review=True))
+            elif entry.text is None or values:
                 findings.append(Finding("high", "secret", "Environment file committed", path,
                                         detail=f"{len(values)} variable(s) are set in a committed .env file. Such files "
                                                "usually hold real credentials: remove it, add it to .gitignore, and "
@@ -200,10 +205,17 @@ def check_secrets(snapshot: Snapshot, findings: List[Finding], time_left: Callab
                 if name != "Private key" and PLACEHOLDER.search(secret[4:]) and len(set(secret)) < 8:
                     continue
                 hits += 1
-                findings.append(Finding(severity, "secret", f"{name} in the code", path, number,
-                                        detail="Anyone who can read the repository can use it. Revoke or rotate it: "
-                                               "deleting the line is not enough, it stays in the git history.",
-                                        evidence=line.strip()[:200].replace(secret, mask(secret))))
+                evidence = line.strip()[:200].replace(secret, mask(secret))
+                if is_test(path) or DOCS_RE.search(path):
+                    findings.append(Finding("low", "secret", f"{name} in test or example files", path, number,
+                                            detail="It sits in test or example files, so it is most likely a fixture "
+                                                   "made for them rather than a live credential. Check that nothing "
+                                                   "real uses it.", evidence=evidence, needs_review=True))
+                else:
+                    findings.append(Finding(severity, "secret", f"{name} in the code", path, number,
+                                            detail="Anyone who can read the repository can use it. Revoke or rotate "
+                                                   "it: deleting the line is not enough, it stays in the git history.",
+                                            evidence=evidence))
                 break
             else:
                 generic = GENERIC_SECRET.search(line)

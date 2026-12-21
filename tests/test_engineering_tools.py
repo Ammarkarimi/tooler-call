@@ -17,7 +17,7 @@ from tooler.tools.github import GitHub_Tool, PullRequestReview, ReviewIssue
 from tooler.tools.github_api import GitHubClient
 from tooler.tools.github_audit import Finding
 from tooler.tools.github_review import FileChange, find_pull_request, parse_patch, render_change
-from tooler.tools.packages import Package_Intelligence_Tool, parse_spec
+from tooler.tools.packages import Package_Intelligence_Tool, parse_spec, python_range_dependencies, split_specs
 from tooler.tools.stackoverflow import StackOverflow_Search_Tool, clean_query, html_to_text
 from tooler.tools.static_analysis import Static_Analysis_Tool, ruff_binary, severity
 
@@ -195,6 +195,34 @@ def test_unknown_packages_and_ecosystems_are_reported(fake_registries):
     tool = Package_Intelligence_Tool()
     assert "No package named" in tool.execute(packages="surely-not-a-package")["results"][0]["error"]
     assert "Unknown ecosystem" in tool.execute(packages="x", ecosystem="cobol")["error"]
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("requests, flask==2.0; numpy", ["requests", "flask==2.0", "numpy"]),
+    ("idna>=2.5,<4, urllib3>=1.26,<3", ["idna>=2.5,<4", "urllib3>=1.26,<3"]),
+    ("PySocks>=1.5.6, !=1.5.7\ncertifi>=2023.5.7", ["PySocks>=1.5.6, !=1.5.7", "certifi>=2023.5.7"]),
+])
+def test_package_lists_keep_version_ranges_together(text, expected):
+    assert split_specs(text) == expected
+
+
+def test_python_ranges_are_read_at_the_lowest_version_they_allow():
+    pyproject = """[project]
+requires-python = ">=3.9"
+dependencies = ["charset_normalizer>=2,<4", "idna>=2.5,<4", "certifi>=2023.5.7", "anything"]
+"""
+    assert python_range_dependencies(pyproject) == [("charset_normalizer", "2"), ("idna", "2.5"),
+                                                    ("certifi", "2023.5.7")]
+    assert python_range_dependencies("werkzeug (>=2.2)\nnumpy==1.2.*\nfoo<3") == [("werkzeug", "2.2"),
+                                                                                  ("numpy", "1.2")]
+
+
+def test_a_pyproject_with_ranges_is_checked_at_the_lowest_allowed_version(fake_registries):
+    result = Package_Intelligence_Tool().execute(manifest='dependencies = ["requests>=2.19.0,<3"]',
+                                                 manifest_name="pyproject.toml")
+    assert result["dependencies_checked"] == 1
+    assert "requests 2.19.0" in result["vulnerable"][0]["package"]
+    assert "lowest version it allows" in result["note"]
 
 
 # --------------------------------------------------------------------------- #

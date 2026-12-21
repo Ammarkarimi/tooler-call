@@ -241,6 +241,18 @@ def test_secrets_are_found_and_masked_in_the_report():
         assert "Tr0ub4dor&3xq" not in finding.evidence
 
 
+def test_keys_in_test_fixtures_are_low_and_marked_for_review():
+    key = "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----\n"
+    snap = snapshot_of({"tests/certs/server.key": key, "deploy/server.key": key,
+                        "tests/test_apps/.env": "FOO=bar\n"})
+    findings = []
+    audit.check_secrets(snap, findings)
+    by_path = {f.path: f for f in findings}
+    assert by_path["deploy/server.key"].severity == "critical"
+    assert by_path["tests/certs/server.key"].severity == "low" and by_path["tests/certs/server.key"].needs_review
+    assert by_path["tests/test_apps/.env"].severity == "low"
+
+
 def test_workflow_injection_and_pwn_request_are_flagged():
     workflow = """name: ci
 on:

@@ -94,6 +94,12 @@ def normalize_ecosystem(value: str) -> str:
     return name if name in SYSTEMS else ""
 
 
+def split_specs(packages: str) -> List[str]:
+    """Split a package list on commas, semicolons and lines, but keep a version range such as
+    'idna>=2.5,<4' or 'PySocks>=1.5.6, !=1.5.7' together."""
+    return [s.strip() for s in re.split(r"[\n;]+|,(?!\s*[<>=!~^]|\s*\d)", packages or "") if s.strip()]
+
+
 def parse_spec(text: str, default_ecosystem: str = "") -> Tuple[str, str, str]:
     """'requests', 'requests==2.19.0', 'npm:lodash@4.17.15', '@angular/core@17', 'pkg:pypi/django@4.2'
     -> (ecosystem or '', name, version or '')."""
@@ -407,6 +413,26 @@ def package_json_dependencies(text: str) -> List[Tuple[str, str]]:
     return found
 
 
+PEP508 = re.compile(r"""^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(\[[^\]]*\])?\s*\(?\s*"""
+                    r"""((?:[<>=!~]=?=?\s*[0-9][^\s,;'")]*\s*,?\s*)+)""")
+
+
+def python_range_dependencies(text: str) -> List[Tuple[str, str]]:
+    """requirements or pyproject.toml lines with ranges ('urllib3>=1.26,<3', "idna~=3.4") -> (name, lowest
+    version the range allows). Specs that set no lower bound are skipped."""
+    found: Dict[str, Tuple[str, str]] = {}
+    candidates = re.findall(r"""["']([^"'\n]+)["']""", text) + text.splitlines()
+    for item in candidates:
+        match = PEP508.match(item.split(";")[0])
+        if not match:
+            continue
+        lowest = re.search(r"(?:>=|~=|===?)\s*([0-9][0-9A-Za-z.+!-]*)", match.group(3))
+        if lowest and match.group(1).lower() not in found:
+            version = lowest.group(1).replace(".*", "").rstrip(".")
+            found[match.group(1).lower()] = (match.group(1), version)
+    return list(found.values())[:MAX_MANIFEST_DEPS]
+
+
 def check_manifest(http: Http, text: str, name: str, remaining: Callable[[], float]) -> Dict[str, Any]:
     file_name = name.strip() or guess_manifest_name(text)
     base = file_name.rsplit("/", 1)[-1]
@@ -419,9 +445,16 @@ def check_manifest(http: Http, text: str, name: str, remaining: Callable[[], flo
         snapshot = Snapshot("local", "manifest", "HEAD", files={base: RepoFile(base, len(text), text)})
         deps = parse_dependencies(snapshot, limit=MAX_MANIFEST_DEPS)
         range_note = ""
+        if not deps and (base.lower() in ("pyproject.toml", "setup.cfg", "setup.py")
+                         or re.search(r"requirements|constraints", base, re.I)):
+            from .github_audit import Dependency
+
+            deps = [Dependency("PyPI", n, v, base) for n, v in python_range_dependencies(text)]
+            range_note = (f"{base} lists version ranges; each range was checked at the lowest version it allows, "
+                          "so a vulnerability means the range still lets that version be installed.")
     if not deps:
         return {"error": f"No pinned dependencies found in {base}. Supported: {', '.join(MANIFEST_NAMES)} "
-                         "(requirements files need exact pins such as name==1.2.3)."}
+                         "(exact pins such as name==1.2.3, or ranges with a lower bound such as name>=1.2)."}
     findings: List[Finding] = []
     vulns = check_vulnerabilities(deps, remaining, findings, http.session)
     result: Dict[str, Any] = {"manifest": base, "dependencies_checked": len(deps)}
@@ -531,7 +564,7 @@ class Package_Intelligence_Tool(BaseTool):
                 return check_manifest(http, manifest, manifest_name, remaining)
             except (requests.RequestException, ValueError) as exc:
                 return {"error": f"The lookup failed: {type(exc).__name__}: {exc}"}
-        specs = [s for s in re.split(r"[,\n;]+", packages or "") if s.strip()]
+        specs = split_specs(packages)
         if not specs:
             return {"error": "Name at least one package in 'packages' (or pass a dependency file in 'manifest')."}
         if len(specs) > MAX_PACKAGES:
@@ -549,7 +582,7 @@ class Package_Intelligence_Tool(BaseTool):
         with ThreadPoolExecutor(max_workers=min(len(specs), 5)) as pool:
             results = list(pool.map(lambda s: contextvars.copy_context().run(one, s), specs))
         out: Dict[str, Any] = {"results": results}
-        if len(re.split(r"[,\n;]+", packages or "")) > MAX_PACKAGES:
+        if len(split_specs(packages)) > MAX_PACKAGES:
             out["note"] = f"Only the first {MAX_PACKAGES} packages were checked."
         return out
 
