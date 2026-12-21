@@ -14,11 +14,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Type
 
-from .agents.executor import Executor
+from .agents.executor import CommandExecutor, Executor
 from .agents.planner import Planner
 from .conversation import Conversation, Message, console_printer
 from .engine import DEFAULT_MODEL, USAGE
@@ -27,6 +28,21 @@ from .toolbox import Toolbox
 from .tools.base import BaseTool
 
 OUTPUT_TYPES = ("base", "final", "direct")
+MAX_REPEATS = 2  # identical tool calls refused before the loop ends and the team writes up what it has
+
+
+def call_key(tool_name: str, command: str) -> tuple:
+    """The same call written with other spacing or key order counts as the same call."""
+    try:
+        return tool_name, json.dumps(CommandExecutor.parse_arguments(command), sort_keys=True)
+    except Exception:
+        return tool_name, command.strip()
+
+
+def looks_failed(result: Any) -> bool:
+    """A failed call may be retried as it was; a successful one is not run again."""
+    text = result if isinstance(result, str) else json.dumps(result, default=str)
+    return bool(re.search(r"""["']error["']\s*:|\bError\b|timed out|not available""", text[:3000]))
 
 
 class SolveCancelled(Exception):
@@ -119,6 +135,8 @@ class Solver:
 
             step_count = 0
             feedback: Optional[str] = None
+            done_calls: Dict[tuple, int] = {}
+            repeats = 0
             while step_count < self.max_steps and (time.time() - start) < self.max_time:
                 step_count += 1
                 result["step_count"] = step_count
@@ -142,10 +160,23 @@ class Solver:
                         question, image_path, context, sub_goal, tool_name,
                         planner.toolbox_metadata[tool_name], step=step_count, conversation=conversation)
                     check_cancel()
-                    tool_result = executor.command_executor.run(
-                        tool_name, command, query_cache_dir, step=step_count, conversation=conversation)
+                    key = call_key(tool_name, command)
+                    if key in done_calls:
+                        repeats += 1
+                        tool_result = (f"Not run again: step {done_calls[key]} already called {tool_name} with "
+                                       "exactly these arguments, and its result is in the memory. Use another "
+                                       "tool or other input, or finish with what the memory holds.")
+                        conversation.post("Command Executor", "Context Verifier", "result", tool_result,
+                                          step=step_count)
+                    else:
+                        tool_result = executor.command_executor.run(
+                            tool_name, command, query_cache_dir, step=step_count, conversation=conversation)
+                        if not looks_failed(tool_result):
+                            done_calls[key] = step_count
 
                 memory.add_action(step_count, tool_name, sub_goal, command, tool_result)
+                if repeats >= MAX_REPEATS:
+                    break  # the team is going in circles: write up what it has
 
                 # [5] Context verification
                 check_cancel()

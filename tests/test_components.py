@@ -13,6 +13,7 @@ from tooler.benchmarks import load_examples
 from tooler.benchmarks.scoring import check_24_expression, extract_choice_regex, score_gameof24
 from tooler.formatters import MemoryVerification, NextStep, ToolCommand
 from tooler.optimizer import greedy_toolset_search
+from tooler.solver import Solver, call_key, looks_failed
 from tooler.tools.python_code_generator import Python_Code_Generator_Tool
 from tooler.tools.search import is_public_http_url
 
@@ -122,6 +123,49 @@ def test_command_generator_retries_once_when_the_command_is_not_json():
     analysis, _, command = generator.run("q", None, "c", "g", "Generalist_Solution_Generator_Tool", {})
     assert len(prompts) == 2 and "could not be read" in prompts[1] and "could not be read" not in prompts[0]
     assert analysis == "a2" and CommandExecutor.parse_arguments(command) == [{"text": 'say "hi"'}]
+
+
+def test_call_keys_ignore_spacing_and_key_order():
+    assert call_key("T", '[{"a": 1, "b": "x"}]') == call_key("T", '[{"b":"x","a":1}]')
+    assert call_key("T", '[{"a": 1}]') != call_key("T", '[{"a": 2}]')
+    assert looks_failed("Error in execute_tool_command: bad") and looks_failed([{"error": "no"}])
+    assert not looks_failed([{"title": "ok", "image": "a.png"}])
+
+
+class LoopStub:
+    """Planner and executor stand-ins: always pick the same tool and the same arguments, never STOP."""
+
+    def __init__(self, result):
+        from types import SimpleNamespace as NS
+        self.executed = 0
+
+        def execute(*args, **kwargs):
+            self.executed += 1
+            return result
+
+        self.planner = NS(
+            toolbox_metadata={"Fake_Tool": {}},
+            query_analyzer=NS(run=lambda *a, **k: "analysis"),
+            action_predictor=NS(run=lambda *a, **k: ("ctx", "goal", "Fake_Tool")),
+            context_verifier=NS(run=lambda *a, **k: ("more", "CONTINUE")),
+            solution_summarizer=NS(final_output=lambda *a, **k: "final", direct_output=lambda *a, **k: "direct"))
+        self.executor = NS(
+            command_generator=NS(run=lambda *a, **k: ("a", "e", '[{"x": 1}]')),
+            command_executor=NS(new_query_cache_dir=lambda: "cache", run=execute))
+        self.toolbox = NS(available_tools=["Fake_Tool"])
+
+
+def test_the_loop_skips_repeated_calls_and_ends_when_it_goes_in_circles():
+    stub = LoopStub([{"answer": "fine"}])
+    result = Solver(stub.planner, stub.executor, stub.toolbox, max_steps=10, verbose=False).solve("q")
+    assert stub.executed == 1 and result["step_count"] == 3
+    assert result["memory"]["Action Step 2"]["result"].startswith("Not run again: step 1")
+
+
+def test_failed_calls_may_be_retried_as_they_were():
+    stub = LoopStub("Error in execute_tool_command: temporary")
+    result = Solver(stub.planner, stub.executor, stub.toolbox, max_steps=4, verbose=False).solve("q")
+    assert stub.executed == 4 and result["step_count"] == 4
 
 
 # --------------------------------------------------------------------------- #

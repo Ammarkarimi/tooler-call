@@ -46,11 +46,15 @@ Language: use {language_rule}
 Rules:
 - Draw what the description and context say. Do not invent components, steps or relations they do not imply.
 - Short labels (at most about 6 words). At most about 40 nodes: group or summarize beyond that.
-- Graphviz: a digraph; rankdir=LR for pipelines and request flows, TB for hierarchies. Start with
-  graph [fontname="Helvetica"],
-  node [shape=box, style="rounded,filled", fillcolor="#eef2ff", color="#6366f1", fontname="Helvetica"] and
-  edge [fontname="Helvetica", fontsize=10]. Quote every ID and label. Use subgraph cluster_<name> with a label
-  for layers, services or modules; cylinders for databases, folders/notes/diamonds where they help.
+- Graphviz: a digraph; rankdir=LR for pipelines and request flows, TB for hierarchies. Shape it like this:
+  digraph G {{
+    graph [fontname="Helvetica", rankdir=LR];
+    node [shape=box, style="rounded,filled", fillcolor="#eef2ff", color="#6366f1", fontname="Helvetica"];
+    edge [fontname="Helvetica", fontsize=10];
+    "Step one" -> "Step two";
+  }}
+  Quote every ID and label. Use subgraph cluster_<name> with a label for layers, services or modules;
+  cylinders for databases, folders/notes/diamonds where they help.
 - Mermaid: put labels with spaces or punctuation in quotes, e.g. A["Load config (YAML)"]; no HTML, no
   %%{{init}}%% directives, no click handlers or links.
 - 'source' holds only the diagram code: no markdown fences, no explanation."""
@@ -92,6 +96,24 @@ def detect_language(source: str) -> Optional[str]:
 def strip_fences(source: str) -> str:
     match = re.search(r"```[\w-]*\n(.*?)```", source or "", re.S)
     return (match.group(1) if match else source or "").strip()
+
+
+DOT_HEADER = re.compile(r'^\s*(strict\s+)?(di)?graph\s*("[^"]*"|[\w.]+)?\s*\{', re.I)
+DOT_ATTRIBUTES_AS_HEADER = re.compile(r"^\s*(?:di)?graph\s*(\[[^\]]*\])\s*;?\s*\{", re.I)
+
+
+def repair_dot(source: str) -> str:
+    """Fix the commonest slip in model-written DOT before rendering: graph attributes where the graph header
+    belongs ('graph [fontname="Helvetica"] {'), or statements with no 'digraph G { ... }' around them."""
+    text = source.strip()
+    kind = "digraph" if "->" in text or "--" not in text else "graph"
+    match = DOT_ATTRIBUTES_AS_HEADER.match(text)
+    if match:
+        return f"{kind} G {{\n  graph {match.group(1)};{text[match.end():]}"
+    body = re.sub(r"^(\s*(//|#)[^\n]*\n)+", "", text)
+    if body and not DOT_HEADER.match(body) and re.search(r"->|--|\bnode\s*\[", body):
+        return f"{kind} G {{\n{text}\n}}"
+    return source
 
 
 def sharpen(language: str, source: str) -> str:
@@ -260,6 +282,9 @@ class Diagram_Generator_Tool(BaseTool):
         notes: List[str] = []
         last_error = "nothing rendered"
         for attempt in range(FIX_ROUNDS + 1):
+            if language == "graphviz" and repair_dot(source) != source:
+                source = repair_dot(source)
+                notes.append("Added the graph header the source was missing.")
             if base:
                 try:
                     return (render_kroki(base, language, sharpen(language, source), min(20.0, remaining() - 2)),

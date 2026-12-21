@@ -12,7 +12,7 @@ import requests
 from tooler.tools import diagram, github_review, packages, sandbox, stackoverflow
 from tooler.tools import github as github_module
 from tooler.tools.code_runner import Code_Runner_Tool, file_name_for, guess_language
-from tooler.tools.diagram import DiagramFix, DiagramSource, Diagram_Generator_Tool, detect_language
+from tooler.tools.diagram import DiagramFix, DiagramSource, Diagram_Generator_Tool, detect_language, repair_dot
 from tooler.tools.github import GitHub_Tool, PullRequestReview, ReviewIssue
 from tooler.tools.github_api import GitHubClient
 from tooler.tools.github_audit import Finding
@@ -345,6 +345,17 @@ def test_stack_overflow_rate_limit_is_explained(monkeypatch):
 ])
 def test_diagram_language_is_detected(source, language):
     assert detect_language(source) == language
+
+
+@pytest.mark.parametrize("source, repaired", [
+    ('graph [fontname="Helvetica"] {\n  "A" -> "B";\n}', 'digraph G {\n  graph [fontname="Helvetica"];\n  "A" -> "B";\n}'),
+    ('node [shape=box];\n"A" -> "B";', 'digraph G {\nnode [shape=box];\n"A" -> "B";\n}'),
+    ("digraph G {\n  a -> b\n}", "digraph G {\n  a -> b\n}"),
+    ('strict digraph "x y" { a -> b }', 'strict digraph "x y" { a -> b }'),
+    ("graph { a -- b }", "graph { a -- b }"),
+])
+def test_model_slips_in_dot_headers_are_repaired(source, repaired):
+    assert repair_dot(source) == repaired
 
 
 class FakeKroki:
