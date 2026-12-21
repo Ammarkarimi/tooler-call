@@ -86,6 +86,8 @@ Instructions:
 7. Do not paste long earlier results (such as a whole report) into an argument:
    summarize the parts the tool needs in a few sentences. Escape every double
    quote inside a string as \\" so the command stays valid JSON.
+8. Make only the calls this step's sub-goal needs. Leave the other parts of the
+   query to later steps, where a tool made for them can be chosen.
 {retry_note}
 Examples of command values:
 - One image: [{{"image": "path/to/image.png", "labels": ["baseball"], "threshold": 0.5}}]
