@@ -270,7 +270,7 @@ Detailed Instructions:
 5. Final Determination:
    Based on your thorough analysis, decide if the memory is complete and accurate enough to generate the final output, or if additional tool usage is necessary.
    - Answer STOP once every part of the query is covered by a result in the memory, every deliverable from f) has been made, and no available tool would add something new.
-   - Do not answer CONTINUE only to re-check a result a tool already returned, or to repeat a call from g).
+   - Do not answer CONTINUE only to run the same tool again on something it already answered, or to repeat a call from g). Asking a different tool to confirm a result that one tool can easily get wrong, such as a count or a detection, is still worth a step.
 
 Response Format:
 
