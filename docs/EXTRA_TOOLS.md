@@ -54,11 +54,11 @@ Done: 36 modules, 108 tools, all with passing tests. In progress: none.
 | `pkg_js` | NPM_Registry, Bundle_Size, JSDelivr_Stats | done | 14 | worked |
 | `pkg_py_rust_go` | PyPI_Downloads, Crates_Registry, Go_Module | done | 21 | worked |
 | `sec_vulns` | CVE_Lookup, CISA_KEV, EPSS_Score | done | 12 | worked (NVD, CIRCL fallback, CISA, FIRST) |
-| `sec_web` | Security_Headers, TLS_Certificate, Certificate_Transparency | done | 25 | headers worked; TLS saw only the sandbox's interception proxy; crt.sh returned 502 |
+| `sec_web` | Security_Headers, TLS_Certificate, Certificate_Transparency | done | 25 | headers worked; from the Vercel server, TLS_Certificate verified github.com, but crt.sh still answered 404 and 502 |
 | `sec_dns` | DNS_Lookup, Email_Security, RDAP_Lookup | done | 21 | worked |
 | `web_http` | HTTP_Request, Link_Checker, Page_Metadata | done | 13 | worked |
 | `web_communities` | Hacker_News, Dev_To, GitLab | done | 45 | worked |
-| `research_more` | DBLP, Europe_PMC, Zenodo | done | 32 | Europe PMC and Zenodo worked; dblp answered with a bot check |
+| `research_more` | DBLP, Europe_PMC, Zenodo | done | 32 | Europe PMC and Zenodo worked; dblp and both of its mirrors answer with a bot check, here and from the Vercel server |
 | `world_data` | Country_Info, Public_Holidays, World_Bank_Indicator | done | 15 | worked |
 | `finance` | Currency_Exchange, Crypto_Price, Financial_Calculator | done | 18 | worked (CoinGecko rate-limits at times) |
 | `geo_weather` | Weather_Forecast, Air_Quality, Geocoding | done | 15 | worked |
@@ -112,8 +112,8 @@ Design choices and limits worth knowing, as each agent reported them:
   - The EPSS API currently ignores `order=!epss`, so the tool sorts the results itself.
 - **`sec_web`:**
   - TLS_Certificate_Tool decodes certificates with the standard library only.
-  - Inside this sandbox, raw TLS is intercepted, so check it from the server.
-  - crt.sh is often down; the tool returns a retry message.
+  - Inside this sandbox, raw TLS is intercepted; from the Vercel server the tool verified github.com's certificate.
+  - crt.sh is often down (404 and 502 from the server too); the tool returns a retry message.
 - **`sec_dns`:** Google's DKIM uses a selector outside the common list; pass `selectors` to check others.
 - **`web_http`:**
   - Every URL goes through `fetch_public_url`.
@@ -123,8 +123,9 @@ Design choices and limits worth knowing, as each agent reported them:
   - Hacker News comments are ranked using HN's own order from hacker-news.firebaseio.com.
   - DEV's public API has no full-text search.
   - GitLab sends `PRIVATE-TOKEN` only if `GITLAB_TOKEN` is set.
-- **`research_more`:** dblp answered this sandbox with a bot check (HTTP 202), so DBLP_Tool's parsing was tested
-  on canned data only. Check it from the server.
+- **`research_more`:** dblp.org and its mirrors (dblp.uni-trier.de, dblp.dagstuhl.de) answer with an Anubis bot
+  check (HTTP 202), both here and from the Vercel server, so DBLP_Tool returns an error for now. Its parsing was
+  tested on canned data only.
 - **`world_data`:**
   - REST Countries v3.1 is retired, and v5 needs a key. Country_Info_Tool loads the same v3.1 dataset from the
     University of Helsinki course mirror, falling back to the mledoze/countries data, which lacks population.
