@@ -164,11 +164,11 @@ def test_crossref_datacite_fallback_and_missing(monkeypatch):
 
 
 def test_crossref_multi_doi_reference_list(monkeypatch):
-    other = dict(NATURE, DOI="10.1/aaa", author=[{"given": "Ann", "family": "Adams"}], title=["Alpha"])
-    install(monkeypatch, {"/works/10.1/aaa": {"message": other}, "/works/10.1038": {"message": NATURE}})
-    out = rs.Crossref_Tool().execute(action="cite", doi="10.1038/nature14539 10.1/aaa")
+    other = dict(NATURE, DOI="10.1000/aaa", author=[{"given": "Ann", "family": "Adams"}], title=["Alpha"])
+    install(monkeypatch, {"/works/10.1000/aaa": {"message": other}, "/works/10.1038": {"message": NATURE}})
+    out = rs.Crossref_Tool().execute(action="cite", doi="10.1038/nature14539 10.1000/aaa")
     assert [e[:5] for e in out["reference_lists"]["apa"]] == ["Adams", "LeCun"]
-    out = rs.Crossref_Tool().execute(action="cite", doi=["10.1038/nature14539", "10.1/aaa"], style="ieee")
+    out = rs.Crossref_Tool().execute(action="cite", doi=["10.1038/nature14539", "10.1000/aaa"], style="ieee")
     assert out["reference_lists"]["ieee"][1].startswith("[2] A. Adams")
 
 

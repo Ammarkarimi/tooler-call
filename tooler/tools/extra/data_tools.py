@@ -447,6 +447,7 @@ def _profile_column(name: str, values: Sequence[str], stats: bool = True
 # --------------------------------------------------------------------------- #
 MAX_CSV_BYTES = 5_000_000
 MAX_CSV_ROWS = 200_000
+MAX_CSV_COLUMNS = 1000
 DELIMITER_NAMES = {",": "comma", "\t": "tab", ";": "semicolon", "|": "pipe", " ": "space"}
 
 
@@ -530,21 +531,25 @@ def _read_table(text: str, delimiter: Optional[str], has_header: Optional[bool])
     header = [h.strip() for h in rows[0]] if header_flag else []
     body = rows[1:] if header_flag else rows
     width = max(len(header), Counter(len(r) for r in body).most_common(1)[0][0] if body else 0)
+    full_width, width = width, min(width, MAX_CSV_COLUMNS)
     names: List[str] = []
+    taken: set = set()
     duplicates: List[str] = []
     for i in range(width):
         base = (header[i] if i < len(header) else "") or f"column_{i + 1}"
         name, k = base, 1
-        while name in names:
+        while name in taken:
             k += 1
             name = f"{base}_{k}"
         if k > 1:
             duplicates.append(base)
         names.append(name)
-    ragged = [i + 1 for i, r in enumerate(body) if len(r) != width]
+        taken.add(name)
+    ragged = [i + 1 for i, r in enumerate(body) if len(r) != full_width]
     fixed = [r if len(r) == width else (r + [""] * width)[:width] for r in body]
     return {"delimiter": delimiter, "has_header": header_flag, "columns": names, "rows": fixed, "ragged": ragged,
-            "duplicate_headers": duplicates, "truncated": truncated}
+            "duplicate_headers": duplicates, "truncated": truncated,
+            "columns_cut": full_width - width}
 
 
 # --------------------------------------------------------------------------- #
@@ -1024,6 +1029,9 @@ class CSV_Analyzer_Tool(BaseTool):
             notes.append(f"Profiled the first 40 of {len(names)} columns; pass columns=[...] for others.")
         if table["truncated"]:
             notes.append(f"Only the first {MAX_CSV_ROWS:,} rows were read.")
+        if table["columns_cut"]:
+            notes.append(f"Only the first {MAX_CSV_COLUMNS:,} of {len(names) + table['columns_cut']:,} columns were "
+                         "read.")
         issues: List[Dict[str, Any]] = []
         if table["duplicate_headers"]:
             issues.append({"issue": "duplicate_header", "detail": "renamed with _2, _3: " +
@@ -2142,6 +2150,8 @@ class ICS_Calendar_Tool(BaseTool):
                 filename: str = "", ics_text: str = "", url: str = "", query: str = "",
                 limit: int = 50) -> Dict[str, Any]:
         action = (action or "").strip().lower() or ("parse" if ics_text or url else "create")
+        if action == "create" and not events and ((ics_text or "").strip() or (url or "").strip()):
+            action = "parse"  # only .ics text or a URL was given
         try:
             if action in ("parse", "read"):
                 return self._parse(ics_text, url, query, _as_int(limit, 50, 1, 200))
@@ -2347,6 +2357,9 @@ class ICS_Calendar_Tool(BaseTool):
             if isinstance(item, dict):
                 item = next((f"{item[k]} {k}" for k in ("minutes", "hours", "days") if k in item),
                             item.get("before", ""))
+            if isinstance(item, str):  # "15 minutes before", "1 day prior", "at start"
+                item = re.sub(r"\b(?:before|prior|ahead|earlier|in advance|early)\b", " ", item, flags=re.I).strip()
+                item = "0" if re.fullmatch(r"(?i)at (?:the )?(?:start|begin(?:ning)?)|on time", item) else item
             delta = _parse_duration(item)
             if delta < timedelta():
                 delta = -delta

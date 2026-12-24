@@ -429,12 +429,16 @@ class Wayback_Machine_Tool(BaseTool):
 
     def _closest(self, target: str, ts: str, status_filter: Optional[str], started: float) -> Dict[str, Any]:
         params = {"url": target}
-        if ts:
-            params["timestamp"] = ts
+        if ts:  # a full 14-digit stamp: the API answers partial ones ('201006') less reliably
+            params["timestamp"] = ts + "00000101000000"[len(ts):]
         found: Optional[Dict[str, str]] = None
         problem = ""
         try:
-            data = http_get(AVAILABILITY_API, params=params, cache_ttl=3600, timeout=12)
+            # Not cached: the API answers 200 with {"error": {"code": "timeout"}} when its index is slow, and a
+            # cached copy of that would hide the capture for the cache's lifetime. Retry once on that answer.
+            data = http_get(AVAILABILITY_API, params=params, cache_ttl=0, timeout=10)
+            if isinstance((data or {}).get("error"), dict) and _budget(started) > 14:
+                data = http_get(AVAILABILITY_API, params=params, cache_ttl=0, timeout=10)
             closest = ((data or {}).get("archived_snapshots") or {}).get("closest") or {}
             if closest.get("timestamp") and closest.get("url") and closest.get("available", True):
                 original = re.sub(r"^https?://web\.archive\.org/web/\d+[a-z_]*/", "", closest["url"])

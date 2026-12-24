@@ -1862,7 +1862,7 @@ def _parse_gradle(text: str, source: str) -> Tuple[List[Dict[str, Any]], Dict[st
                          native_scope=conf, unresolved=unresolved, **extra))
 
     for m in _GRADLE_STR.finditer(text):
-        coord = m.group(4).split("@")[0]
+        coord = m.group(3).split("@")[0]
         parts = coord.split(":")
         if len(parts) >= 2 and re.fullmatch(r"[\w.\-${}]+", parts[0]) and parts[1]:
             add(m.start(), m.group(1), parts[0], parts[1], parts[2] if len(parts) > 2 else "",
@@ -1990,7 +1990,7 @@ def _duplicates(deps: List[Dict[str, Any]], lock_sources: set) -> Tuple[List[Dic
     for d in deps:
         groups.setdefault((d["ecosystem"], _norm_name(d["ecosystem"], d["name"])), []).append(d)
     dups, multi = [], []
-    for (eco, name), recs in groups.items():
+    for (eco, _name), recs in groups.items():
         if len(recs) < 2:
             continue
         declared = [r for r in recs if r["source"] not in lock_sources]
@@ -2124,7 +2124,7 @@ class Manifest_Parser_Tool(BaseTool):
             except ToolError as exc:
                 errors.append({"source": source, "format": fmt, "error": str(exc)})
                 continue
-            except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as exc:
+            except (ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError) as exc:
                 errors.append({"source": source, "format": fmt, "error": f"Could not parse: {type(exc).__name__}"})
                 continue
             if is_lock:

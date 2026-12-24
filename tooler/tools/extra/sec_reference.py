@@ -225,7 +225,7 @@ def search_cwe_index(query: str, limit: int = 8) -> List[Dict[str, Any]]:
                          "matched": matched, **({"top25_rank": ranks} if ranks else {}),
                          "_sort": (-score, min(ranks.values()) if ranks else 99, entry["id"])})
     hits.sort(key=lambda h: h.pop("_sort"))
-    floor = max(2.0, hits[0]["score"] * 0.3) if hits else 0  # drop stray one-word matches
+    floor = max(2.0, hits[0]["score"] * 0.2) if hits else 0  # drop stray name-word matches; keep keyword hits
     return [h for h in hits if h["score"] >= floor][:limit]
 
 

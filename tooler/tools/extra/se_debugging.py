@@ -1308,17 +1308,18 @@ class Secret_Scanner_Tool(BaseTool):
             notes.append("This looks like a Google service-account JSON key: disable and delete the key in Google "
                          "Cloud Console > IAM > Service accounts.")
         findings.sort(key=lambda f: (SEVERITY_ORDER.index(f["severity"]), f["line"]))
+        counts = Counter(f["severity"] for f in findings)  # all findings, also those cut below
         if len(findings) > limit:
             dropped = len(findings) - limit
             findings = findings[:limit]
-        counts = Counter(f["severity"] for f in findings)
         out_findings = []
         for f in findings:
             f.pop("value")
             out_findings.append(f)
         result: Dict[str, Any] = {
             "summary": (f"{sum(counts.values())} possible secret(s): "
-                        + ", ".join(f"{counts[s]} {s}" for s in SEVERITY_ORDER if counts[s]) + "."
+                        + ", ".join(f"{counts[s]} {s}" for s in SEVERITY_ORDER if counts[s])
+                        + (f"; the first {len(findings)} are listed." if dropped else ".")
                         if findings else "No secrets found."),
             "lines_scanned": len(lines),
             "counts": {s: counts[s] for s in SEVERITY_ORDER if counts[s]},

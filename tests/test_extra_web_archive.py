@@ -62,7 +62,7 @@ def test_wayback_closest(monkeypatch):
 
     monkeypatch.setattr(web_archive, "http_get", fake)
     out = Wayback_Machine_Tool().execute(url="example.com", timestamp="2015-01-01")
-    assert seen[0][0] == web_archive.AVAILABILITY_API and seen[0][1]["timestamp"] == "20150101"
+    assert seen[0][0] == web_archive.AVAILABILITY_API and seen[0][1]["timestamp"] == "20150101000000"
     assert out["available"] is True
     assert out["snapshot"]["snapshot_url"] == "https://web.archive.org/web/20150102000131/http://example.com/"
     assert out["snapshot"]["raw_url"].endswith("20150102000131id_/http://example.com/")
@@ -390,3 +390,20 @@ def test_wayback_closest_reports_index_timeout(monkeypatch):
     monkeypatch.setattr(web_archive, "http_get", fake)
     out = Wayback_Machine_Tool().execute(url="example.com", timestamp=2015)
     assert "error" in out and "Try again" in out["error"]
+
+
+def test_wayback_closest_retries_index_timeout_uncached(monkeypatch):
+    answers = [{"archived_snapshots": {}, "error": {"code": "timeout", "message": "client timeout at 5.0 seconds"}},
+               {"archived_snapshots": {"closest": {"status": "200", "available": True, "timestamp": "20150102000131",
+                                                   "url": "http://web.archive.org/web/20150102000131/http://example.com/"}}}]
+    ttls = []
+
+    def fake(url, params=None, **kw):
+        assert url == web_archive.AVAILABILITY_API
+        ttls.append(kw.get("cache_ttl"))
+        return answers.pop(0)
+
+    monkeypatch.setattr(web_archive, "http_get", fake)
+    out = Wayback_Machine_Tool().execute(url="example.com", timestamp="2015-01-01")
+    assert out["available"] is True and out["snapshot"]["timestamp"].startswith("2015-01-02")
+    assert ttls == [0, 0]

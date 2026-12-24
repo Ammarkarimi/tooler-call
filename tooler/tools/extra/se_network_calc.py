@@ -1432,7 +1432,7 @@ _SHORTENERS = {"bit.ly", "t.co", "tinyurl.com", "goo.gl", "ow.ly", "is.gd", "buf
 _TLD_WORDS = {"com", "net", "org", "gov", "edu", "io", "co"}
 # Lookalikes of ASCII letters from other scripts (a small, high-value subset of Unicode confusables).
 _CONFUSABLES = dict(zip("аеорсуххіјѕԁһӏԛԝοαιкνρτυχսօհոզіı",
-                        "aeopcyxxijsdhlqwoaikvptuxuohnqii"))
+                        "aeopcyxxijsdhlqwoaikvptuxuohnqii", strict=True))
 
 
 def _quote_keep(text: str, safe: str) -> str:
@@ -1685,7 +1685,7 @@ def _safety(info: Dict[str, Any], original: str) -> Dict[str, Any]:
         _hint(hints, "high", "Invisible or bidirectional-override characters in the URL.")
     authority = cleaned.split("://", 1)[1] if "://" in cleaned else ""
     if "\\" in authority.split("/", 1)[0] or "\\" in info["parts"].path:
-        browser_host = re.split(r"[/\\?#]", authority, 1)[0].rpartition("@")[2].split(":")[0].lower()
+        browser_host = re.split(r"[/\\?#]", authority, maxsplit=1)[0].rpartition("@")[2].split(":")[0].lower()
         text = "Backslash in the URL: browsers treat it as '/'"
         if browser_host and browser_host != host:
             text += f", so a browser goes to {browser_host!r} while many server parsers see {host!r}"
@@ -1717,6 +1717,14 @@ def _safety(info: Dict[str, Any], original: str) -> Dict[str, Any]:
     order = {"high": 3, "medium": 2, "low": 1}
     risk = max((order[h["level"]] for h in hints), default=0)
     return {"risk": {3: "high", 2: "medium", 1: "low", 0: "none"}[risk], "hints": hints[:20]}
+
+
+_USERINFO_PW = re.compile(r"^(\s*(?:[A-Za-z][A-Za-z0-9+.\-]*:)?//[^/?#@:\\]*:)[^/?#\\]*@")
+
+
+def _echo(url: Any, limit: int) -> str:
+    """The input as given, with a password in the authority masked."""
+    return clip(_USERINFO_PW.sub(r"\1***@", str(url)), limit)
 
 
 def _netloc(info: Dict[str, Any], host: str, port: Optional[int], mask: bool = True) -> str:
@@ -1798,7 +1806,7 @@ class URL_Parser_Tool(BaseTool):
                                             _as_bool(remove_fragment, False), _as_items(remove_params)))
             if action == "safety":
                 info = _parse(url or text)
-                return {"url": clip(str(url or text), 300), "host": info.get("host_unicode", info["host"]),
+                return {"url": _echo(url or text, 300), "host": info.get("host_unicode", info["host"]),
                         **_safety(info, str(url or text))}
             if action == "build":
                 return self._build(parts)
@@ -1817,7 +1825,7 @@ class URL_Parser_Tool(BaseTool):
     def _parse(url: Any) -> Dict[str, Any]:
         info = _parse(url)
         parts = info["parts"]
-        out: Dict[str, Any] = {"url": clip(str(url), 500), "scheme": info["scheme"]}
+        out: Dict[str, Any] = {"url": _echo(url, 500), "scheme": info["scheme"]}
         if info["opaque"]:
             body = parts.path
             out["opaque_body"] = clip(body, 300)
@@ -1877,7 +1885,7 @@ class URL_Parser_Tool(BaseTool):
         if info["opaque"] or not parts.netloc:
             normalized = f"{scheme}:{parts.path}" + (f"?{parts.query}" if parts.query else "") + \
                          (f"#{parts.fragment}" if parts.fragment and not remove_fragment else "")
-            return {"input": clip(str(url), 500), "normalized": normalized, "changes": changes,
+            return {"input": _echo(url, 500), "normalized": normalized, "changes": changes,
                     "notes": info["notes"] + ["No authority: only the scheme was normalized."]}
         host = info["host"]
         raw_host = info["hostport"].rsplit(":", 1)[0] if info["hostport"].count(":") == 1 else info["hostport"]
@@ -1938,7 +1946,7 @@ class URL_Parser_Tool(BaseTool):
             notes.append("The password is shown as *** in the output.")
         normalized = f"{scheme}://{_netloc(info, host, port)}{resolved}" + (f"?{'&'.join(kept)}" if kept else "") + \
                      (f"#{fragment}" if fragment else "")
-        return {"input": clip(str(url), 500), "normalized": normalized, "changed": normalized != info["cleaned"],
+        return {"input": _echo(url, 500), "normalized": normalized, "changed": normalized != info["cleaned"],
                 "changes": changes, "removed_params": removed, "notes": notes}
 
     @staticmethod

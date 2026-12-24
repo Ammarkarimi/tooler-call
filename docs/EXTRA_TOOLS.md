@@ -2,8 +2,7 @@
 
 Tooler's 18 core tools follow the OctoTools paper. The extra tools in `tooler/tools/extra/` add 108 more in
 36 modules of three tools each. Each module was built by its own agent, working in parallel.
-This page records what each agent delivered, what was checked, what is known to be limited,
-and the specs for the modules that are still being written.
+This page records what each agent delivered, what was checked, and what is known to be limited.
 
 **How they load.** Every public module in `tooler/tools/extra/` is imported at start-up, and each `*_Tool` class it
 defines becomes a built-in tool (`tooler/tools/extra/__init__.py`). A module that fails to import is skipped and
@@ -37,7 +36,7 @@ are replaced in each module, and LLM calls use the `fake_engine` fixture.
 
 ## Status
 
-Done: 25 modules, 75 tools, all with passing tests. In progress: 11 modules, 33 tools.
+Done: 36 modules, 108 tools, all with passing tests. In progress: none.
 
 | Module | Tools | Status | Tests | Live check (from this sandbox) |
 |---|---|---|---|---|
@@ -66,17 +65,17 @@ Done: 25 modules, 75 tools, all with passing tests. In progress: 11 modules, 33 
 | `math_stats` | Statistics, Probability, Matrix | done | 42 | no network |
 | `text_lang_api` | Grammar_Checker, Dictionary, Datamuse_Word | done | 58 | worked; Wiktionary rate-limited (429) |
 | `text_llm` | Translator, Summarizer, Entity_Extractor | done | 35 | worked (gpt-4o-mini) |
-| `se_network_calc` | CIDR_Calculator, HTTP_Status_Reference, URL_Parser | in progress | – | |
-| `se_infra_lint` | Dockerfile_Linter, Kubernetes_Manifest_Linter, Docker_Compose_Linter | in progress | – | |
-| `se_sql` | SQL_Runner, SQL_Query_Linter, SQL_Query_Writer | in progress | – | |
-| `se_debugging` | Log_Analyzer, Stack_Trace_Parser, Secret_Scanner | in progress | – | |
-| `pkg_meta` | License_Info, Gitignore_Template, Manifest_Parser | in progress | – | |
-| `sec_reference` | CWE_Lookup, OWASP_Top10, Security_Advisory_Search | in progress | – | |
-| `web_archive` | Wayback_Machine, Robots_Sitemap, RSS_Feed_Reader | in progress | – | |
-| `research_scholarly` | Crossref, OpenAlex, Semantic_Scholar | in progress | – | |
-| `math_calc` | Scientific_Calculator, Unit_Converter, Number_Theory | in progress | – | |
-| `text_local` | Text_Statistics, Keyword_Extractor, Markdown_HTML_Converter | in progress | – | |
-| `data_tools` | CSV_Analyzer, Chart_Generator, ICS_Calendar | in progress | – | |
+| `se_network_calc` | CIDR_Calculator, HTTP_Status_Reference, URL_Parser | done | 16 | no network |
+| `se_infra_lint` | Dockerfile_Linter, Kubernetes_Manifest_Linter, Docker_Compose_Linter | done | 16 | no network |
+| `se_sql` | SQL_Runner, SQL_Query_Linter, SQL_Query_Writer | done | 26 | no network for runner and linter; writer worked (gpt-4o-mini) |
+| `se_debugging` | Log_Analyzer, Stack_Trace_Parser, Secret_Scanner | done | 18 | no network |
+| `pkg_meta` | License_Info, Gitignore_Template, Manifest_Parser | done | 34 | worked (SPDX list and github/gitignore on raw.githubusercontent.com); manifest parser has no network |
+| `sec_reference` | CWE_Lookup, OWASP_Top10, Security_Advisory_Search | done | 15 | worked (CWE API, GitHub advisories); OWASP is embedded |
+| `web_archive` | Wayback_Machine, Robots_Sitemap, RSS_Feed_Reader | done | 28 | robots, sitemap and feeds worked; Wayback availability API worked but is slow at times; CDX (web.archive.org) cut off by the sandbox proxy, tested with fakes |
+| `research_scholarly` | Crossref, OpenAlex, Semantic_Scholar | done | 18 | Crossref and OpenAlex worked; Semantic Scholar answered 429 (shared public limit) after the retry, tested with fakes |
+| `math_calc` | Scientific_Calculator, Unit_Converter, Number_Theory | done | 36 | no network |
+| `text_local` | Text_Statistics, Keyword_Extractor, Markdown_HTML_Converter | done | 16 | no network |
+| `data_tools` | CSV_Analyzer, Chart_Generator, ICS_Calendar | done | 24 | Kroki SVG render worked; CSV from a public URL worked; ICS has no network |
 
 All tool names end in `_Tool` (for example `Regex_Tester_Tool`).
 
@@ -145,15 +144,31 @@ Design choices and limits worth knowing, as each agent reported them:
   - Placeholders and code are checked after translation.
   - Values the model returns that are not in the text are flagged.
 
-## Catalog of the finished tools
+- **Finishing the last 11 modules.** The single agent found three tools missing, Unit_Converter, Number_Theory and
+  Markdown_HTML_Converter, and wrote them. It also fixed:
+  - Wayback lookups could cache a "timeout" answer.
+  - URL_Parser_Tool echoed URL passwords; they are now masked.
+  - Two inputs could hang a call: a slow regex on large text in `text_local`, and a column-renaming loop on a CSV
+    with 500,000 columns. CSVs are now capped at 1,000 columns.
+  - The Gradle manifest parser crashed on a wrong regex group index.
+  - The secret scanner's summary undercounted when its list was cut.
+  - ICS reminders written as "15 minutes before" were not read.
+  - OWASP keyword search dropped valid hits.
+- **`web_archive`:** this sandbox's proxy cut off the Wayback CDX API, so CDX was tested with fakes. The
+  availability API is slow at times.
+- **`research_scholarly`:** Semantic Scholar's shared free limit answered 429 here, so it was tested with fakes.
+  Crossref and OpenAlex worked.
+
+## Catalog
 
 Generated from the tool cards: the first sentence of each description. "LLM" marks tools that call the run's model.
 
-### Software engineering
+### Software engineering (38)
 
 | Tool | Module | What it does | LLM |
 |---|---|---|---|
 | API_Docs_Writer_Tool | `se_llm_docs` | Writes API documentation from source code: HTTP endpoints (FastAPI, Flask, Django REST, Starlette, Express, Spring, Go) or a library's functions and classes, w… | yes |
+| CIDR_Calculator_Tool | `se_network_calc` | Offline IPv4/IPv6 subnet calculator: network/broadcast/netmask/wildcard, usable host range and counts, private/public/reserved type and reverse DNS zone of a C… |  |
 | Changelog_Generator_Tool | `se_versions` | Turns commit messages into a Keep a Changelog release section in Markdown (Added, Changed, Deprecated, Removed, Fixed, Security), using Conventional Commit typ… |  |
 | Code_Explainer_Tool | `se_llm_code` | Explains a piece of code for a beginner, intermediate or expert reader: a summary, a step-by-step walkthrough by line ranges, the key concepts it uses, its tim… | yes |
 | Code_Formatter_Tool | `se_design` | Formats code and returns it with a changed flag and a unified diff: Python with Ruff's formatter (Black-compatible), JSON (indent, sorted keys, or minified), Y… |  |
@@ -164,26 +179,34 @@ Generated from the tool cards: the first sentence of each description. "LLM" mar
 | Conventional_Commit_Tool | `se_versions` | Validates commit messages against Conventional Commits 1.0.0 (type(scope)!: description, blank line, body, footers such as BREAKING CHANGE) and lists each prob… |  |
 | Cron_Expression_Tool | `se_time` | Explains, validates and previews cron schedules: 5-field crontab expressions (minute hour day-of-month month day-of-week), 6 fields with seconds first, and @da… |  |
 | Data_Format_Converter_Tool | `se_formats` | Converts structured data text between JSON, YAML, TOML, CSV/TSV, XML and URL query strings (auto-detecting the source format), and lists what the conversion lo… |  |
+| Docker_Compose_Linter_Tool | `se_infra_lint` | Lints a docker-compose.yml / compose.yaml offline, per service: privileged, host network/PID, mounted docker.sock or host system paths, database and cache port… |  |
+| Dockerfile_Linter_Tool | `se_infra_lint` | Lints a Dockerfile's text for security, reproducibility and image-size problems, offline: unpinned or :latest base images, running as root, secrets in ENV/ARG,… |  |
 | Docstring_Coverage_Tool | `se_python_analysis` | Checks Python documentation quality without running the code: the percentage of modules, classes, functions and methods that have docstrings (like interrogate)… |  |
 | GitHub_Actions_Linter_Tool | `se_ci_api_lint` | Lints ONE pasted GitHub Actions workflow file (YAML text) offline for security and reliability problems: third-party actions not pinned to a commit SHA, pull_r… |  |
 | GitLab_Tool | `web_communities` | Reads public GitLab.com projects through the GitLab REST API v4 without a token: search projects, project overview (description, stars, forks, languages, licen… |  |
+| Gitignore_Template_Tool | `pkg_meta` | Builds .gitignore files from GitHub's official templates (github/gitignore): give names such as 'python, node, macos, vscode' (case-insensitive, with aliases)… |  |
 | Graph_Algorithms_Tool | `se_design` | Runs graph algorithms on an edge list you give (dependencies, build targets, task plans, service calls, routes): topological sort/build order with cycle report… |  |
+| HTTP_Status_Reference_Tool | `se_network_calc` | Offline HTTP reference: every IANA status code plus common vendor codes (nginx 444/499, Laravel 419, IIS, AWS ELB, Cloudflare 520-530, 598/599) with meaning, t… |  |
 | Hash_Encode_Tool | `se_text_utils` | Hashes, HMACs, encodes or decodes a string locally: md5/sha1/sha2/sha3/blake2 digests and crc32/adler32 checksums, HMAC with a key, base64/base64url/base32/hex… |  |
 | JSON_Query_Tool | `se_formats` | Validates, pretty-prints, minifies and summarizes JSON text (also JSON Lines), and extracts values with a JSONPath subset: $.a.b, ['key'], [0], [-1], [*], ..ke… |  |
+| Kubernetes_Manifest_Linter_Tool | `se_infra_lint` | Lints Kubernetes YAML (one or many documents, or a List) offline against the Pod Security Standards and common best practice: privileged containers, privilege… |  |
+| Log_Analyzer_Tool | `se_debugging` | Analyzes pasted log text (up to 1 MB) offline: detects the format (JSON lines, Docker/Kubernetes, Apache/nginx access logs, syslog RFC 3164/5424, Python loggin… |  |
 | OpenAPI_Spec_Linter_Tool | `se_ci_api_lint` | Validates a pasted OpenAPI 3.0/3.1 or Swagger 2.0 document (YAML or JSON) offline and lists its endpoints: required fields, paths starting with '/', path param… |  |
 | Python_Complexity_Tool | `se_python_analysis` | Measures how complex Python code is, per function and method (nested and async included), from pasted code or several files, without running it: McCabe cycloma… |  |
 | Python_Import_Graph_Tool | `se_python_analysis` | Analyses the imports of Python code or of several files without running it: lists each file's imports as standard library, third-party or local (absolute and r… |  |
 | Regex_Tester_Tool | `se_text_utils` | Tests a Python regular expression on sample strings locally: every match with its span, groups and named groups, an optional re.sub preview, compile errors wit… |  |
 | Regex_Writer_Tool | `se_llm_docs` | Writes a regular expression for Python, JavaScript, PCRE (PHP), Java or Go from a description and example strings that should and should not match, explains ea… | yes |
 | Semver_Tool | `se_versions` | Parses, compares, sorts and bumps version numbers and checks them against ranges, offline: SemVer 2.0.0 with npm range syntax (^, ~, 1.x, *, hyphen ranges, \|\|,… |  |
+| Stack_Trace_Parser_Tool | `se_debugging` | Parses a pasted stack trace offline (Python with chained exceptions, Java/Kotlin/Scala with 'Caused by', JavaScript from Node and browsers, Go panics, .NET wit… |  |
 | Test_Case_Designer_Tool | `se_llm_process` | Designs black-box test cases from a specification, function signature with its rules, or requirements, using equivalence partitioning, boundary value analysis,… | yes |
 | Text_Diff_Tool | `se_text_utils` | Compares two texts or code snippets locally: a unified diff (like git diff), a similarity ratio, counts of added, removed and changed lines, and a word-level d… |  |
 | UML_Class_Extractor_Tool | `se_design` | Extracts a UML class diagram from Python source (a snippet or several files), parsed with ast and never executed: classes, inheritance, attributes with types (… |  |
+| URL_Parser_Tool | `se_network_calc` | Offline URL toolkit: parses a URL into scheme, userinfo (password masked), host, port, path segments, decoded query parameters (repeats kept) and fragment; nor… |  |
 | UUID_Tool | `se_identity` | Generates UUIDs (versions 1, 3, 4, 5, 6, 7; v7 per RFC 9562 is time-sortable) and ULIDs, and inspects existing UUIDs/ULIDs: version, variant, embedded creation… |  |
 | Unit_Test_Generator_Tool | `se_llm_code` | Writes a complete unit test file for given code: happy paths, edge cases and error handling, in Python (pytest), JavaScript/TypeScript (Jest), Java (JUnit 5),… | yes |
 | User_Story_Writer_Tool | `se_llm_process` | Turns requirements text (a problem statement, feature request or specification, e.g. | yes |
 
-### Packages
+### Packages (8)
 
 | Tool | Module | What it does | LLM |
 |---|---|---|---|
@@ -191,25 +214,31 @@ Generated from the tool cards: the first sentence of each description. "LLM" mar
 | Crates_Registry_Tool | `pkg_py_rust_go` | Facts about a Rust crate from the crates.io API: description, latest stable and highest version, total and recent (90-day) downloads, license, MSRV (rust_versi… |  |
 | Go_Module_Tool | `pkg_py_rust_go` | Facts about a Go module from the Go module proxy (proxy.golang.org): latest version and its date, all tagged versions (semver-sorted), retracted versions with… |  |
 | JSDelivr_Stats_Tool | `pkg_js` | jsDelivr CDN data for an npm package: CDN popularity (hits, bandwidth, rank, trend, most-used versions), versions and tags, the files of a version with ready C… |  |
+| License_Info_Tool | `pkg_meta` | Explains open-source licenses and SPDX expressions ('MIT OR Apache-2.0', 'GPL-2.0-or-later WITH Classpath-exception-2.0', 'GPLv3'): permissions, conditions, li… |  |
+| Manifest_Parser_Tool | `pkg_meta` | Parses dependency manifests offline into one normalized list (ecosystem, name, version spec, pinned, scope runtime/dev/optional/peer/build, source file) and re… |  |
 | NPM_Registry_Tool | `pkg_js` | Facts about an npm (JavaScript/TypeScript) package from the npm registry: description, latest version and dist-tags, versions count and recent release dates, l… |  |
 | PyPI_Downloads_Tool | `pkg_py_rust_go` | Facts and download statistics for a Python package from PyPI's JSON API and pypistats.org: summary, latest version and its date, recent release dates, yanked r… |  |
 
-### Security
+### Security (14)
 
 | Tool | Module | What it does | LLM |
 |---|---|---|---|
 | CISA_KEV_Tool | `sec_vulns` | Checks CISA's Known Exploited Vulnerabilities (KEV) catalog: whether CVEs are known to be exploited in the wild, with date added, remediation due date, require… |  |
 | CVE_Lookup_Tool | `sec_vulns` | Looks up CVE ids (e.g. |  |
+| CWE_Lookup_Tool | `sec_reference` | Looks up MITRE CWE weakness entries by id (e.g. |  |
 | Certificate_Transparency_Tool | `sec_web` | Searches Certificate Transparency logs (crt.sh, no key) for TLS certificates issued for a domain and its subdomains: unique subdomains discovered (wildcards li… |  |
 | EPSS_Score_Tool | `sec_vulns` | Gets FIRST EPSS scores for CVEs: the probability that a vulnerability is exploited in the wild in the next 30 days and its percentile among all CVEs, explained… |  |
 | Email_Security_Tool | `sec_dns` | Audits a domain's e-mail authentication and transport security from public DNS: MX, SPF (syntax, qualifiers, recursive DNS-lookup count against the limit of 10… |  |
 | Env_File_Checker_Tool | `se_ci_api_lint` | Checks a pasted .env file offline, optionally against its .env.example: missing and extra keys, syntax problems (spaces around '=', unquoted spaces or '#', dup… |  |
 | JWT_Decoder_Tool | `se_identity` | Decodes a JSON Web Token (JWT/JWS, or recognises an encrypted JWE) locally: header (alg, typ, kid), payload and standard claims (iss, sub, aud, exp, nbf, iat,… |  |
+| OWASP_Top10_Tool | `sec_reference` | Offline reference of the OWASP Top 10 2021 and 2025 (web), API Security Top 10 2023 and Top 10 for LLM Applications 2025: description, example attack, preventi… |  |
 | Password_Strength_Tool | `se_identity` | Estimates how hard a password is to guess, zxcvbn-style: finds common passwords, dictionary words, names, sequences (abcd, 1234), repeats, keyboard walks (qwer… |  |
+| Secret_Scanner_Tool | `se_debugging` | Scans pasted text, code, logs or config (.env, YAML, JSON) for leaked secrets offline: API keys and tokens (GitHub, OpenAI, Anthropic, AWS, Google, Stripe, Sla… |  |
+| Security_Advisory_Search_Tool | `sec_reference` | Searches the GitHub Advisory Database (reviewed security advisories for open-source packages) by GHSA id, CVE id, package (optionally at a version), ecosystem,… |  |
 | Security_Headers_Tool | `sec_web` | Fetches a web page and grades its HTTP security headers A+ to F: HSTS, Content-Security-Policy (unsafe-inline, unsafe-eval, wildcards, missing directives), X-F… |  |
 | TLS_Certificate_Tool | `sec_web` | Connects to a public host over TLS and reports its certificate: subject, issuer, subjectAltNames, serial, validity and days until expiry, hostname match, key a… |  |
 
-### Web
+### Web (10)
 
 | Tool | Module | What it does | LLM |
 |---|---|---|---|
@@ -220,16 +249,22 @@ Generated from the tool cards: the first sentence of each description. "LLM" mar
 | Link_Checker_Tool | `web_http` | Fetches a public HTML page, extracts its links and resources (a, img, script, link, iframe, source), and checks up to 60 of them concurrently, reporting broken… |  |
 | Page_Metadata_Tool | `web_http` | Fetches a public HTML page and extracts its SEO, social and accessibility metadata: title and meta description (with lengths), canonical, robots meta and X-Rob… |  |
 | RDAP_Lookup_Tool | `sec_dns` | Looks up registration data via RDAP (the successor of WHOIS) through rdap.org, which redirects to the authoritative registry. |  |
+| RSS_Feed_Reader_Tool | `web_archive` | Reads the latest entries of an RSS 2.0, RSS 1.0 (RDF), Atom or JSON Feed: title, link, date, author, categories and a plain-text summary, newest first, with ke… |  |
+| Robots_Sitemap_Tool | `web_archive` | Reads a site's robots.txt and answers whether given paths may be crawled by a user agent (Googlebot, GPTBot, '*' ...), showing the rule that decides as Google… |  |
+| Wayback_Machine_Tool | `web_archive` | Finds archived copies of a web page in the Internet Archive's Wayback Machine: the capture closest to a date (action='closest'), or a capture history (action='… |  |
 
-### Research
+### Research (6)
 
 | Tool | Module | What it does | LLM |
 |---|---|---|---|
+| Crossref_Tool | `research_scholarly` | Looks up scholarly works in Crossref, the DOI registry of most journals, publishers and conferences: full metadata for a DOI (title, authors, journal, publishe… |  |
 | DBLP_Tool | `research_more` | Searches dblp, the computer science bibliography: publications (title, authors, venue, year, type journal/conference/preprint, DOI, links) with venue, year-ran… |  |
 | Europe_PMC_Tool | `research_more` | Searches Europe PMC (PubMed, PubMed Central, bioRxiv/medRxiv preprints, patents and more) and returns life-science articles with title, authors, journal, year,… |  |
+| OpenAlex_Tool | `research_scholarly` | Searches OpenAlex, an open index of 250M+ scholarly works, authors and institutions: works by keyword with year/open-access/type filters, sorted by relevance,… |  |
+| Semantic_Scholar_Tool | `research_scholarly` | Queries the Semantic Scholar Graph API: paper search with one-sentence TLDR summaries, citation and influential-citation counts and open-access PDF links; deta… |  |
 | Zenodo_Tool | `research_more` | Searches Zenodo, CERN's open research repository, for datasets, software releases (e.g. |  |
 
-### Knowledge
+### Knowledge (3)
 
 | Tool | Module | What it does | LLM |
 |---|---|---|---|
@@ -237,15 +272,28 @@ Generated from the tool cards: the first sentence of each description. "LLM" mar
 | Public_Holidays_Tool | `world_data` | Public holidays from Nager.Date for about 120 countries: a year's holidays (date, local and English name, nationwide or regional, types), the next holidays, ho… |  |
 | World_Bank_Indicator_Tool | `world_data` | Yearly development statistics from the World Bank Indicators API: GDP, GDP per capita, growth, population, inflation, unemployment, life expectancy, internet u… |  |
 
-### Math
+### Data (5)
+
+| Tool | Module | What it does | LLM |
+|---|---|---|---|
+| CSV_Analyzer_Tool | `data_tools` | Profiles and queries CSV/TSV text (up to 5 MB) or a public CSV URL with exact computation, no LLM: detects delimiter and header, infers column types (integer,… |  |
+| Chart_Generator_Tool | `data_tools` | Makes a chart image (SVG, or PNG) from data: bar, horizontal_bar, grouped_bar, stacked_bar, line, area, scatter, pie, donut or histogram. |  |
+| SQL_Query_Linter_Tool | `se_sql` | Static review of SQL text or of application code that builds SQL (nothing is run): flags SELECT *, UPDATE/DELETE without WHERE, '= NULL', NOT IN (subquery), le… |  |
+| SQL_Query_Writer_Tool | `se_sql` | Writes a SQL query that answers a plain-English question over a given schema (CREATE TABLE statements or a description) for SQLite, PostgreSQL or MySQL, with a… | yes |
+| SQL_Runner_Tool | `se_sql` | Runs SQL on a fresh, sandboxed in-memory SQLite database: optional setup_sql (CREATE TABLE / INSERT script) then one or more query statements, returning column… |  |
+
+### Math (6)
 
 | Tool | Module | What it does | LLM |
 |---|---|---|---|
 | Matrix_Tool | `math_stats` | Exact linear algebra on matrices up to 12x12 given as nested lists or text rows ('1 2; 3 4'). |  |
+| Number_Theory_Tool | `math_calc` | Exact integer number theory: primality (deterministic Miller-Rabin below ~3.3e24, probabilistic above, saying which), factorization (trial division plus Pollar… |  |
 | Probability_Tool | `math_stats` | Probability calculator. |  |
+| Scientific_Calculator_Tool | `math_calc` | Evaluates math expressions and formulas safely (no code is run): arithmetic, powers, comparisons, trig/log/exp/roots, factorial/comb/perm/gcd/lcm, min/max/sum/… |  |
 | Statistics_Tool | `math_stats` | Computes statistics on numeric data given as lists or comma/space-separated strings: descriptive summary (mean, median, modes, sample/population std and varian… |  |
+| Unit_Converter_Tool | `math_calc` | Converts quantities between units, from free text ('100 km/h to mph', '5 ft 3 in to cm', '72 F in C', '3.5 GiB to MB') or value/from_unit/to_unit: length, area… |  |
 
-### Text
+### Text (9)
 
 | Tool | Module | What it does | LLM |
 |---|---|---|---|
@@ -253,10 +301,13 @@ Generated from the tool cards: the first sentence of each description. "LLM" mar
 | Dictionary_Tool | `text_lang_api` | Looks up a single word's definitions grouped by part of speech, with examples, synonyms, antonyms and pronunciation (IPA and audio URL), from the Free Dictiona… |  |
 | Entity_Extractor_Tool | `text_llm` | Extracts structured JSON from text with the solver's model: by default named entities (people, organizations, locations, dates, money, products, emails, URLs,… | yes |
 | Grammar_Checker_Tool | `text_lang_api` | Checks a text for grammar, spelling, punctuation and style problems with LanguageTool (30+ languages, language auto-detected by default) and returns each probl… |  |
+| Keyword_Extractor_Tool | `text_local` | Extracts ranked keywords and keyphrases from text locally: RAKE phrases, TF-IDF across several documents (term frequency without stopwords for one), top 1-3 wo… |  |
+| Markdown_HTML_Converter_Tool | `text_local` | Converts Markdown to safe HTML (CommonMark/GitHub-flavored subset: headings with GitHub anchors, lists and task lists, code blocks, tables, links, images, emph… |  |
 | Summarizer_Tool | `text_llm` | Summarizes a text of up to 150,000 characters with the solver's model in a chosen style: bullets, executive (short paragraphs), tldr (one or two sentences), ou… | yes |
+| Text_Statistics_Tool | `text_local` | Measures an English text locally: character/word/sentence/paragraph/syllable counts, reading and speaking time, readability scores (Flesch Reading Ease, Flesch… |  |
 | Translator_Tool | `text_llm` | Translates text, Markdown or a JSON object of UI strings (keys kept, values translated) into a target language with the solver's model, with a chosen formality… | yes |
 
-### Geo & weather
+### Geo & weather (3)
 
 | Tool | Module | What it does | LLM |
 |---|---|---|---|
@@ -264,7 +315,7 @@ Generated from the tool cards: the first sentence of each description. "LLM" mar
 | Geocoding_Tool | `geo_weather` | Places and coordinates: 'search' turns a place name into candidates with latitude, longitude, country, admin areas, time zone, population and elevation (Open-M… |  |
 | Weather_Forecast_Tool | `geo_weather` | Current weather and a 1-16 day daily forecast (optionally the next 1-48 hours) for a place name or coordinates, from Open-Meteo: temperature, feels-like, humid… |  |
 
-### Finance
+### Finance (3)
 
 | Tool | Module | What it does | LLM |
 |---|---|---|---|
@@ -272,17 +323,19 @@ Generated from the tool cards: the first sentence of each description. "LLM" mar
 | Currency_Exchange_Tool | `finance` | Converts amounts between fiat currencies and looks up exchange rates (latest, on a past date, or a time series with min/max/% change) from the European Central… |  |
 | Financial_Calculator_Tool | `finance` | Exact personal-finance and corporate-finance calculations, done locally with decimal arithmetic and returned with the formula used: loan/mortgage payments and… |  |
 
-### General
+### General (3)
 
 | Tool | Module | What it does | LLM |
 |---|---|---|---|
 | Date_Calculator_Tool | `se_time` | Offline date arithmetic: the difference between two dates (days, weeks, years/months/days, business days excluding weekends and given holidays), adding or subt… |  |
+| ICS_Calendar_Tool | `data_tools` | Creates iCalendar (.ics, RFC 5545) files that calendar apps import: timed events in IANA time zones (TZID + VTIMEZONE), all-day events, recurrence in plain wor… |  |
 | Timezone_Converter_Tool | `se_time` | Converts a time between time zones (IANA names like 'Europe/Berlin', abbreviations like PST/IST/CET with an ambiguity note, city names, or offsets like 'UTC+05… |  |
 
-## Specs of the modules in progress
 
-Each module's code is already partly written in `tooler/tools/extra/<module>.py`, and some have tests in
-`tests/test_extra_<module>.py`. When a module is finished, remove it from `PENDING`.
+## Specs of the last 11 modules
+
+These are the specs the last 11 modules were built from. A first round of agents wrote most of the code before a
+usage limit stopped them, and a single agent then finished all 11 one at a time.
 
 ### `se_network_calc`: category "Software engineering", no network
 1. **CIDR_Calculator_Tool**: IPv4 and IPv6 with the `ipaddress` module.

@@ -42,8 +42,8 @@ query ─► Query Analyzer ─► ┌─► Action Predictor ─► Command Gen
 ```
 
 **Tool router.** The paper's planner reads every enabled tool card in each of
-its prompts. That works for a dozen tools, but Tooler has 93 (more are being
-added; see [docs/EXTRA_TOOLS.md](docs/EXTRA_TOOLS.md)). When a run has
+its prompts. That works for a dozen tools, but Tooler has 126 (see
+[docs/EXTRA_TOOLS.md](docs/EXTRA_TOOLS.md)). When a run has
 more than 16 tools enabled, a 🧭 Tool Router goes first
 (`tooler/router.py`). It shows the model one line per tool (name, category and
 first sentence) and keeps up to 12 tools that fit the query, plus the
@@ -213,10 +213,9 @@ the admin console's **Tools** page.
 
 ### Extra tools
 
-75 more opt-in tools sit in `tooler/tools/extra/`, three per module. They cover
-software engineering, packages, security, the web, research, world data,
-finance, weather, math and text, and 33 more are being written. None needs an
-API key. The web app groups them by category, and the tool router shortlists
+108 more opt-in tools sit in `tooler/tools/extra/`, in 36 modules of three. They
+cover software engineering, packages, security, the web, research, world data,
+finance, weather, math, data and text. None needs an API key. The web app groups them by category, and the tool router shortlists
 them per query. [docs/EXTRA_TOOLS.md](docs/EXTRA_TOOLS.md) lists every tool and
 what was checked live.
 

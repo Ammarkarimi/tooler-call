@@ -22,10 +22,7 @@ LOAD_ERRORS: Dict[str, str] = {}
 
 # Modules still being written: their files are kept in the package but not loaded, and their tests are skipped
 # (tests/conftest.py), until each is finished and removed from this set. See docs/EXTRA_TOOLS.md.
-PENDING = frozenset({
-    "data_tools", "math_calc", "pkg_meta", "research_scholarly", "se_debugging", "se_infra_lint",
-    "se_network_calc", "se_sql", "sec_reference", "text_local", "web_archive",
-})
+PENDING: frozenset = frozenset()
 
 
 def _discover() -> List[Type[BaseTool]]:
