@@ -10,6 +10,7 @@ import { MessageBody, type OpenImages } from "./MessageBody";
 
 const THINKING: Record<string, string> = {
   "Query Analyzer": "is reading the question and making a plan",
+  "Tool Router": "is shortlisting the tools that fit the question",
   "Action Predictor": "is choosing the next step",
   "Command Generator": "is writing the tool call",
   "Command Executor": "is running the tool",

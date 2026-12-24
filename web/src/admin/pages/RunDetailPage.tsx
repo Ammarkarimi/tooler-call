@@ -302,15 +302,44 @@ export function RunDetailPage() {
                   { label: "Finished", value: formatDateTime(detail.finished_at) },
                 ]}
               />
-              <div className="detail-tools">
-                <div className="step-label">Tools ({detail.tools.length})</div>
-                <div className="chips chips-tight">
-                  {detail.tools.map((t) => (
-                    <span key={t} className="badge" title={t}>
-                      {toolLabel(t)}
-                    </span>
-                  ))}
+              {(detail.routed_tools?.length ?? 0) > 0 && (
+                <div className="detail-tools">
+                  <div className="step-label">
+                    Shortlisted by the Tool Router ({detail.routed_tools!.length} of {detail.tools.length})
+                  </div>
+                  <div className="chips chips-tight">
+                    {detail.routed_tools!.map((t) => (
+                      <span key={t} className="badge badge-planner" title={t}>
+                        {toolLabel(t)}
+                      </span>
+                    ))}
+                  </div>
                 </div>
+              )}
+              <div className="detail-tools">
+                {detail.tools.length > 24 ? (
+                  <details>
+                    <summary className="step-label">Tools picked ({detail.tools.length})</summary>
+                    <div className="chips chips-tight">
+                      {detail.tools.map((t) => (
+                        <span key={t} className="badge" title={t}>
+                          {toolLabel(t)}
+                        </span>
+                      ))}
+                    </div>
+                  </details>
+                ) : (
+                  <>
+                    <div className="step-label">Tools ({detail.tools.length})</div>
+                    <div className="chips chips-tight">
+                      {detail.tools.map((t) => (
+                        <span key={t} className="badge" title={t}>
+                          {toolLabel(t)}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </section>

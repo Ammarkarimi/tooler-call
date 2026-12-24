@@ -198,8 +198,11 @@ def test_health_config_and_tools(client):
     assert tools["Python_Code_Generator_Tool"]["load_with_all"] is False
     assert tools["Python_Code_Generator_Tool"]["available"] and not tools["Python_Code_Generator_Tool"]["disabled_by_admin"]
     assert "Python_Code_Generator_Tool" in config["default_tools"]
-    assert set(tools["Multiplier_Tool"]) == {"name", "description", "available", "unavailable_reason",
+    assert set(tools["Multiplier_Tool"]) == {"name", "description", "category", "available", "unavailable_reason",
                                              "load_with_all", "requires_llm", "accepts_image", "disabled_by_admin"}
+    assert tools["Multiplier_Tool"]["category"] == "General"
+    assert tools["GitHub_Tool"]["category"] == "Software engineering"
+    assert tools["Image_Captioner_Tool"]["category"] == "Vision"
 
     cards = {c["name"]: c for c in client.get("/api/tools").json()}
     card = cards["Multiplier_Tool"]

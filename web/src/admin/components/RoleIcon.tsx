@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { MessageSquare, ScanSearch, ShieldCheck, Sparkles, SquareTerminal, Target, TriangleAlert, User, Wrench } from "lucide-react";
+import { MessageSquare, Route, ScanSearch, ShieldCheck, Sparkles, SquareTerminal, Target, TriangleAlert, User, Wrench } from "lucide-react";
 import { roleInfo, teamColorVar } from "@shared/roles";
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
@@ -7,6 +7,7 @@ type IconType = ComponentType<{ size?: number; strokeWidth?: number; className?:
 const ICONS: Record<string, IconType> = {
   User: User,
   "Query Analyzer": ScanSearch,
+  "Tool Router": Route,
   "Action Predictor": Target,
   "Command Generator": SquareTerminal,
   "Command Executor": Wrench,

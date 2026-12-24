@@ -216,6 +216,7 @@ def _date(value: Any) -> str:
 
 # --------------------------------------------------------------------------- #
 class GitHub_Tool(BaseTool):
+    tool_category = "Software engineering"
     require_llm_engine = True
     MODEL_FALLBACK = "gpt-4o-mini"
 

@@ -138,6 +138,7 @@ def setup_code(archive_path: str, language: str = "", file_name: str = "") -> st
 
 
 class Code_Runner_Tool(BaseTool):
+    tool_category = "Software engineering"
     require_llm_engine = True
     load_with_all = False
 

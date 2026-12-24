@@ -1,8 +1,18 @@
-import { useMemo, useState } from "react";
-import { Ban, ChevronDown, CircleCheck, CircleX, FlaskConical, Image as ImageIcon, LoaderCircle, Play, Search, ShieldAlert, ShieldCheck, Sparkles, TriangleAlert, Wrench } from "lucide-react";
+import { useId, useMemo, useState } from "react";
+import { Ban, ChevronDown, ChevronRight, CircleCheck, CircleX, FlaskConical, Image as ImageIcon, LoaderCircle, Play, Search, ShieldAlert, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
 import { api, withToken } from "@shared/api";
 import { formatDuration, prettyJson } from "@shared/format";
 import type { AdminSettings, AdminSettingsPatch, Example, PythonRunner, ToolCard, ToolRunResult } from "@shared/types";
+import {
+  COLLAPSE_THRESHOLD,
+  categoryCounts,
+  categoryIcon,
+  categorySlug,
+  groupToolsByCategory,
+  toolCategory,
+  toolMatchesQuery,
+  useCategorySections,
+} from "@shared/toolCategories";
 import { ImagePicker, type PickedImage } from "../components/ImagePicker";
 import { toolLabel } from "../components/ToolPicker";
 import { CopyButton, EmptyState, ErrorAlert, PageHeader, Segmented, SkeletonCard, Toggle } from "../components/ui";
@@ -213,12 +223,13 @@ function ToolItem({
   // "Turned off by the admin" is a setting, not a load failure: such a tool can be switched back on.
   const broken = !tool.available && !tool.disabled_by_admin;
   const usableInRuns = allowed && !broken;
+  const CategoryIcon = categoryIcon(toolCategory(tool));
   return (
     <article className={open ? "card tool-card open" : "card tool-card"}>
       <div className="tool-card-head">
         <button className="tool-card-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls={`tool-${tool.name}`}>
-          <span className={usableInRuns ? "tool-icon" : "tool-icon tool-icon-off"} aria-hidden>
-            <Wrench size={16} />
+          <span className={usableInRuns ? "tool-icon" : "tool-icon tool-icon-off"} aria-hidden title={toolCategory(tool)}>
+            <CategoryIcon size={16} />
           </span>
           <span className="tool-card-titles">
             <span className="tool-card-name">
@@ -361,6 +372,9 @@ export function ToolsPage() {
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [category, setCategory] = useState("");
+  const categoryId = useId();
+  const sections = useCategorySections((tools.data?.length ?? 0) <= COLLAPSE_THRESHOLD);
 
   const defaults = new Set(settings.data?.default_tools ?? tools.data?.filter((t) => t.enabled_by_default).map((t) => t.name) ?? []);
 
@@ -427,9 +441,15 @@ export function ToolsPage() {
   const list = (tools.data ?? []).filter((t) => {
     if (filter === "available" && !inRuns(t)) return false;
     if (filter === "default" && !defaults.has(t.name)) return false;
-    const q = query.trim().toLowerCase();
-    return !q || t.name.toLowerCase().includes(q) || t.description.toLowerCase().includes(q);
+    if (category && toolCategory(t) !== category) return false;
+    return toolMatchesQuery(t, query);
   });
+  const groups = groupToolsByCategory(list);
+  const categories = useMemo(() => categoryCounts(tools.data ?? []), [tools.data]);
+  // A search, a filter or a single category opens every matching section.
+  const narrowed = !!query.trim() || filter !== "all" || !!category;
+  const isOpen = (c: string) => narrowed || groups.length === 1 || sections.isOpen(c);
+  const allOpen = groups.every((g) => sections.isOpen(g.category));
   const availableCount = (tools.data ?? []).filter(inRuns).length;
 
   return (
@@ -453,10 +473,30 @@ export function ToolsPage() {
             { value: "default", label: "Default on" },
           ]}
         />
+        {categories.length > 1 && (
+          <>
+            <label htmlFor={categoryId} className="sr-only">
+              Category
+            </label>
+            <select id={categoryId} className="select filter-select" value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">All categories</option>
+              {categories.map((c) => (
+                <option key={c.category} value={c.category}>
+                  {c.category} ({c.count})
+                </option>
+              ))}
+            </select>
+          </>
+        )}
         {tools.data && (
           <span className="muted small tabular">
             {tools.data.length} tools · {availableCount} allowed in runs · {defaults.size} on by default
           </span>
+        )}
+        {!narrowed && groups.length > 1 && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => sections.setAll(!allOpen)}>
+            {allOpen ? "Collapse all" : "Expand all"}
+          </button>
         )}
       </div>
       <ErrorAlert error={tools.error || settings.error} onRetry={() => { void tools.reload(); void settings.reload(); }} title="Could not load the tools" />
@@ -470,21 +510,53 @@ export function ToolsPage() {
             </EmptyState>
           </div>
         ) : (
-          list.map((tool) => (
-            <ToolItem
-              key={tool.name}
-              tool={tool}
-              isDefault={defaults.has(tool.name)}
-              onToggleDefault={(on) => toggleDefault(tool.name, on)}
-              allowed={!disabled.has(tool.name)}
-              onToggleAllowed={(on) => toggleAllowed(tool.name, on)}
-              saving={saving || !settings.data}
-              examples={examples.data ?? []}
-              models={config?.models ?? [settings.data?.default_model ?? "gpt-4o"]}
-              defaultModel={config?.default_model ?? "gpt-4o"}
-              pythonRunner={pythonRunner}
-            />
-          ))
+          groups.map((group) => {
+            const open = isOpen(group.category);
+            const slug = `tools-${categorySlug(group.category)}`;
+            const Icon = categoryIcon(group.category);
+            const allowedHere = group.tools.filter(inRuns).length;
+            const defaultHere = group.tools.filter((t) => defaults.has(t.name) && inRuns(t)).length;
+            return (
+              <section key={group.category} className="tool-group" aria-labelledby={`${slug}-title`}>
+                <h2 className="tool-group-title" id={`${slug}-title`}>
+                  <button
+                    type="button"
+                    className="tool-group-toggle"
+                    aria-expanded={open}
+                    aria-controls={slug}
+                    disabled={narrowed || groups.length === 1}
+                    onClick={() => sections.toggle(group.category)}
+                  >
+                    <ChevronRight size={15} aria-hidden className={open ? "tool-group-caret rot-90" : "tool-group-caret"} />
+                    <Icon size={15} aria-hidden className="faint" />
+                    <span>{group.category}</span>
+                    <span className="tool-group-meta muted small tabular">
+                      {group.tools.length} tool{group.tools.length === 1 ? "" : "s"} · {allowedHere} allowed · {defaultHere} default
+                    </span>
+                  </button>
+                </h2>
+                {open && (
+                  <div className="stack" id={slug}>
+                    {group.tools.map((tool) => (
+                      <ToolItem
+                        key={tool.name}
+                        tool={tool}
+                        isDefault={defaults.has(tool.name)}
+                        onToggleDefault={(on) => toggleDefault(tool.name, on)}
+                        allowed={!disabled.has(tool.name)}
+                        onToggleAllowed={(on) => toggleAllowed(tool.name, on)}
+                        saving={saving || !settings.data}
+                        examples={examples.data ?? []}
+                        models={config?.models ?? [settings.data?.default_model ?? "gpt-4o"]}
+                        defaultModel={config?.default_model ?? "gpt-4o"}
+                        pythonRunner={pythonRunner}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          })
         )}
       </div>
     </div>

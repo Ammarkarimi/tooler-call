@@ -41,6 +41,18 @@ query ─► Query Analyzer ─► ┌─► Action Predictor ─► Command Gen
                                              Solution Summarizer (Planner) ─► answer
 ```
 
+**Tool router.** The paper's planner reads every enabled tool card in each of
+its prompts. That works for a dozen tools, but Tooler has 93 (more are being
+added; see [docs/EXTRA_TOOLS.md](docs/EXTRA_TOOLS.md)). When a run has
+more than 16 tools enabled, a 🧭 Tool Router goes first
+(`tooler/router.py`). It shows the model one line per tool (name, category and
+first sentence) and keeps up to 12 tools that fit the query, plus the
+Generalist. The planner then works with only those cards. If that model call
+fails, a keyword match picks the tools instead. The shortlist appears in the
+conversation and in the run's `routed_tools`. Smaller toolsets, such as the
+paper's experiments, skip the router. Pass `route_tools=False` to
+`construct_solver` to turn it off.
+
 ## Setup
 
 ```bash
@@ -198,6 +210,15 @@ Main options (`construct_solver` and the CLI): `llm_engine_name` / `--model`
 The software engineering tools marked opt-in are not part of `all`: name them in
 the toolbox, pick them for a run in the web app, or turn them on by default on
 the admin console's **Tools** page.
+
+### Extra tools
+
+75 more opt-in tools sit in `tooler/tools/extra/`, three per module. They cover
+software engineering, packages, security, the web, research, world data,
+finance, weather, math and text, and 33 more are being written. None needs an
+API key. The web app groups them by category, and the tool router shortlists
+them per query. [docs/EXTRA_TOOLS.md](docs/EXTRA_TOOLS.md) lists every tool and
+what was checked live.
 
 ### GitHub_Tool
 
@@ -368,13 +389,14 @@ tooler/
   memory.py            the trajectory s_0..s_T
   conversation.py      the channel the agents talk on (+ Markdown transcript)
   toolbox.py           loads tool cards (the paper's planner initialization)
+  router.py            shortlists the tools that fit a query when many are enabled
   agents/planner.py    Query Analyzer, Action Predictor, Context Verifier, Solution Summarizer
   agents/executor.py   Command Generator, Command Executor
   solver.py            the loop in Figure 2
   optimizer.py         toolset optimization (Algorithm 1)
   baselines.py         zero-shot, CoT, GPT-Functions
   benchmarks/          data loading, splits, scoring, runner
-  tools/               the tool cards
+  tools/               the tool cards (tools/extra/: the extra opt-in tools, one module per group)
   server/              FastAPI server for the web app and admin console (static/ = built frontend)
 web/                   frontend source: src/app (user app), src/admin (admin console), src/shared
 docs/API.md            HTTP API of the server

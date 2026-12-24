@@ -41,6 +41,8 @@ class BaseTool:
     require_llm_engine: bool = False
     # Tools with load_with_all = False load only when named explicitly.
     load_with_all: bool = True
+    # Shown in the apps' tool picker and used by the tool router (see tooler/tools/extra/_common.py CATEGORIES).
+    tool_category: str = "General"
 
     def __init__(self, tool_name: str = "", tool_description: str = "", tool_version: str = "1.0.0",
                  input_types: Optional[Dict[str, str]] = None, output_type: str = "",

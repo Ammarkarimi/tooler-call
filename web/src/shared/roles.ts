@@ -18,6 +18,12 @@ export const ROLES: Record<string, RoleInfo> = {
     icon: "🔍",
     short: "Reads the question and makes a high-level plan",
   },
+  "Tool Router": {
+    name: "Tool Router",
+    team: "Planner",
+    icon: "🧭",
+    short: "Shortlists the tools that fit the question when many are picked",
+  },
   "Action Predictor": {
     name: "Action Predictor",
     team: "Planner",
@@ -77,6 +83,7 @@ export const KIND_LABELS: Record<string, string> = {
   command: "Tool call",
   result: "Tool result",
   verification: "Verification",
+  routing: "Tool shortlist",
   final_output: "Detailed answer",
   direct_output: "Answer",
   cancelled: "Cancelled",

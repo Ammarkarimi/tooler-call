@@ -102,6 +102,7 @@ class Run:
     usage_by_model: Dict[str, Dict[str, int]] = field(default_factory=dict)
     messages: List[Dict[str, Any]] = field(default_factory=list)
     query_analysis: Optional[str] = None
+    routed_tools: List[str] = field(default_factory=list)  # the tool router's shortlist, when it ran
     final_output: Optional[str] = None
     direct_output: Optional[str] = None
     memory: Dict[str, Any] = field(default_factory=dict)
@@ -528,6 +529,7 @@ class RunManager:
             body = self.summary(run, pricing)
             body.update({
                 "messages": list(run.messages), "query_analysis": run.query_analysis,
+                "routed_tools": list(run.routed_tools),
                 "final_output": run.final_output, "direct_output": run.direct_output, "memory": run.memory,
                 "execution_time": run.execution_time, "usage_by_model": per_model(run.usage_by_model, pricing),
             })
@@ -754,6 +756,8 @@ class RunManager:
                 run.step_count = max(run.step_count, int(message.step))
                 if message.kind == "analysis" and isinstance(data.get("query_analysis"), str):
                     run.query_analysis = data["query_analysis"]
+                if message.kind == "routing" and isinstance(data.get("tools"), list):
+                    run.routed_tools = [str(name) for name in data["tools"]]
                 if usage is not None:
                     run.usage_by_model = usage
                 self._changed(run)

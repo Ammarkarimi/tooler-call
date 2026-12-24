@@ -37,6 +37,7 @@ from .static_analysis import Static_Analysis_Tool
 from .search import (ArXiv_Paper_Searcher_Tool, Nature_News_Fetcher_Tool, Pubmed_Search_Tool, URL_Text_Extractor_Tool,
                      Web_Search_Tool, Wikipedia_Knowledge_Searcher_Tool)
 from .vision import Image_Captioner_Tool, Object_Detector_Tool, Relevant_Patch_Zoomer_Tool, Text_Detector_Tool
+from .extra import EXTRA_TOOLS
 
 BUILTIN_TOOLS = [
     Generalist_Solution_Generator_Tool,
@@ -58,5 +59,7 @@ BUILTIN_TOOLS = [
     StackOverflow_Search_Tool,
     Diagram_Generator_Tool,
 ]
+CORE_TOOLS = list(BUILTIN_TOOLS)
+BUILTIN_TOOLS += [cls for cls in EXTRA_TOOLS if cls.__name__ not in {c.__name__ for c in CORE_TOOLS}]
 
-__all__ = ["BaseTool", "BUILTIN_TOOLS"] + [cls.__name__ for cls in BUILTIN_TOOLS]
+__all__ = ["BaseTool", "BUILTIN_TOOLS", "CORE_TOOLS", "EXTRA_TOOLS"] + [cls.__name__ for cls in CORE_TOOLS]

@@ -51,6 +51,8 @@ export interface ToolSummary {
   accepts_image: boolean;
   /** The admin turned this tool off for runs (it is then also `available: false`). */
   disabled_by_admin: boolean;
+  /** Toolbox section, e.g. "Web" or "Math" (see shared/toolCategories.ts). Missing means "General". */
+  category?: string;
 }
 
 export interface ToolCard extends ToolSummary {
@@ -150,11 +152,24 @@ export type MessageKind =
   | "command"
   | "result"
   | "verification"
+  | "routing"
   | "final_output"
   | "direct_output"
   | "cancelled"
   | "error"
   | (string & {});
+
+/** `data` of a "routing" message from the Tool Router (sent when more than 16 tools are picked). */
+export interface RoutingData {
+  /** The shortlisted tool names. */
+  tools: string[];
+  method: "model" | "keywords";
+  reason: string;
+  /** How many tools were picked before routing. */
+  from: number;
+  /** How many tools the shortlist kept. */
+  to: number;
+}
 
 export interface RunMessage {
   index: number;
@@ -184,6 +199,8 @@ export interface RunDetail extends RunSummary {
   memory: Record<string, MemoryAction>;
   execution_time: number | null;
   usage_by_model: Record<string, UsageTotals>;
+  /** The Tool Router's shortlist; empty (or missing) when the router did not run. */
+  routed_tools?: string[];
 }
 
 export interface RunList {

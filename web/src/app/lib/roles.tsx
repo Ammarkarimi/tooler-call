@@ -2,6 +2,7 @@
 
 import {
   Bot,
+  Route,
   ScanSearch,
   ShieldCheck,
   Sparkles,
@@ -17,6 +18,7 @@ import type { Team } from "@shared/types";
 const ROLE_ICONS: Record<string, LucideIcon> = {
   User: User,
   "Query Analyzer": ScanSearch,
+  "Tool Router": Route,
   "Action Predictor": Target,
   "Command Generator": SquareTerminal,
   "Command Executor": Wrench,

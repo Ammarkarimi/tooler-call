@@ -187,6 +187,7 @@ class StackExchange:
 
 
 class StackOverflow_Search_Tool(BaseTool):
+    tool_category = "Software engineering"
     load_with_all = False
 
     def __init__(self, model_string: Optional[str] = None) -> None:

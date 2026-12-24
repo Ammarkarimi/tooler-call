@@ -46,6 +46,7 @@ class Toolbox:
         self.enabled_tools = normalize_tool_names(enabled_tools)
         self.tool_classes: Dict[str, Type[BaseTool]] = {}
         self.toolbox_metadata: Dict[str, dict] = {}
+        self.categories: Dict[str, str] = {}
         self.unavailable: Dict[str, str] = {}
         self._load()
 
@@ -82,6 +83,7 @@ class Toolbox:
                 continue
             self.tool_classes[name] = cls
             self.toolbox_metadata[name] = tool.get_metadata()
+            self.categories[name] = getattr(cls, "tool_category", "General")
         if self.verbose:
             print(f"==> Toolbox ready: {self.available_tools}")
             for name, reason in self.unavailable.items():

@@ -53,12 +53,18 @@ def test_toolbox_skips_unknown_and_unavailable_tools():
 
 
 def test_every_builtin_tool_card_is_complete():
-    from tooler.tools import BUILTIN_TOOLS
+    from tooler.tools import BUILTIN_TOOLS, CORE_TOOLS, EXTRA_TOOLS
+    from tooler.tools.extra import LOAD_ERRORS
+    from tooler.tools.extra._common import CATEGORIES
 
+    assert not LOAD_ERRORS
     builtin = [cls.__name__ for cls in BUILTIN_TOOLS]
+    assert len(CORE_TOOLS) == 18 and len(builtin) == 18 + len(EXTRA_TOOLS) == len(set(builtin))
+    assert all(not cls.load_with_all for cls in EXTRA_TOOLS)  # the extra tools are opt-in
+    assert all(cls.tool_category in CATEGORIES for cls in BUILTIN_TOOLS)
     opt_in = [cls.__name__ for cls in BUILTIN_TOOLS if not getattr(cls, "load_with_all", True)]
     toolbox = Toolbox("all," + ",".join(opt_in), model_string="m")
-    assert len(builtin) == 18 and set(builtin) <= set(toolbox.available_tools)
+    assert set(builtin) <= set(toolbox.available_tools)
     for name in builtin:
         card = toolbox.toolbox_metadata[name]
         assert card["tool_name"] == name

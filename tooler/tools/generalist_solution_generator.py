@@ -10,6 +10,7 @@ from .base import BaseTool
 
 
 class Generalist_Solution_Generator_Tool(BaseTool):
+    tool_category = "General"
     require_llm_engine = True
 
     def __init__(self, model_string: Optional[str] = None) -> None:

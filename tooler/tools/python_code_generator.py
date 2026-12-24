@@ -86,6 +86,7 @@ with open(vars_path, "w") as f:
 
 
 class Python_Code_Generator_Tool(BaseTool):
+    tool_category = "Math"
     require_llm_engine = True
     load_with_all = False
     timeout_seconds = 10

@@ -57,11 +57,31 @@ function Preview({ m }: { m: RunMessage }) {
         </div>
       );
     }
+    case "routing": {
+      const tools = Array.isArray(m.data.tools) ? m.data.tools.filter((t): t is string => typeof t === "string") : [];
+      if (tools.length === 0) break;
+      const from = typeof m.data.from === "number" ? m.data.from : null;
+      return (
+        <div className="log-preview">
+          <span className="muted small">
+            Shortlisted {tools.length}
+            {from !== null ? ` of ${from}` : ""} tools:
+          </span>{" "}
+          {tools.map((t) => (
+            <span key={t} className="tool-tag">
+              {t}
+            </span>
+          ))}
+          {str(m.data.reason) && <div className="faint small">{firstLines(str(m.data.reason), 2)}</div>}
+        </div>
+      );
+    }
     case "error":
       return <div className="log-preview text-danger">{firstLines(m.content, 3)}</div>;
     default:
-      return <div className="log-preview">{firstLines(m.content, m.kind === "query" ? 4 : 3)}</div>;
+      break;
   }
+  return <div className="log-preview">{firstLines(m.content, m.kind === "query" ? 4 : 3)}</div>;
 }
 
 function Full({ m }: { m: RunMessage }) {

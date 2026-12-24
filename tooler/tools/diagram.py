@@ -147,6 +147,7 @@ def render_kroki(base: str, language: str, source: str, timeout: float,
 
 
 class Diagram_Generator_Tool(BaseTool):
+    tool_category = "Software engineering"
     require_llm_engine = True
     load_with_all = False
 

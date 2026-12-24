@@ -203,6 +203,20 @@ export function RunSidePanel({
             ))}
           </ul>
         </details>
+        {(run.routed_tools?.length ?? 0) > 0 && (
+          <details className="disclosure side-enabled">
+            <summary>
+              {run.routed_tools!.length} shortlisted by the Tool Router
+            </summary>
+            <ul className="side-tool-list" role="list">
+              {run.routed_tools!.map((name) => (
+                <li key={name}>
+                  <ToolIcon name={name} size={13} /> {prettyToolName(name)}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </section>
 
       {run.image_url && (

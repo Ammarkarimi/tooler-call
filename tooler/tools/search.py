@@ -79,6 +79,7 @@ def _http_error(service: str, response: requests.Response) -> Optional[str]:
 
 # --------------------------------------------------------------------------- #
 class Web_Search_Tool(BaseTool):
+    tool_category = "Web"
     require_llm_engine = True
     SEARCH_MODEL_FALLBACK = "gpt-4.1-mini"
 
@@ -146,6 +147,7 @@ class Web_Search_Tool(BaseTool):
 
 # --------------------------------------------------------------------------- #
 class Wikipedia_Knowledge_Searcher_Tool(BaseTool):
+    tool_category = "Knowledge"
     API = "https://en.wikipedia.org/w/api.php"
 
     def __init__(self) -> None:
@@ -220,6 +222,7 @@ class Wikipedia_Knowledge_Searcher_Tool(BaseTool):
 
 # --------------------------------------------------------------------------- #
 class ArXiv_Paper_Searcher_Tool(BaseTool):
+    tool_category = "Research"
     API = "https://export.arxiv.org/api/query"
     STOPWORDS = {"a", "an", "and", "the", "of", "for", "in", "on", "with", "to", "by", "about", "from", "using"}
 
@@ -275,6 +278,7 @@ class ArXiv_Paper_Searcher_Tool(BaseTool):
 
 # --------------------------------------------------------------------------- #
 class Pubmed_Search_Tool(BaseTool):
+    tool_category = "Research"
     BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 
     def __init__(self) -> None:
@@ -333,6 +337,7 @@ class Pubmed_Search_Tool(BaseTool):
 
 # --------------------------------------------------------------------------- #
 class Nature_News_Fetcher_Tool(BaseTool):
+    tool_category = "Research"
     BASE = "https://www.nature.com/nature/articles"
 
     def __init__(self) -> None:
@@ -411,6 +416,7 @@ def is_public_http_url(url: str) -> bool:
 
 
 class URL_Text_Extractor_Tool(BaseTool):
+    tool_category = "Web"
     def __init__(self) -> None:
         super().__init__(
             tool_name="URL_Text_Extractor_Tool",

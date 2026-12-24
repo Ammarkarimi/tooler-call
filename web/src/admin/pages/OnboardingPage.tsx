@@ -235,6 +235,7 @@ function DefaultsStep({ onBack, onDone }: { onBack: () => void; onDone: () => vo
           value={tools}
           onChange={setTools}
           presets={[{ label: "Recommended", tools: config.tools.filter((t) => t.load_with_all).map((t) => t.name) }]}
+          routerHint
         />
         <div className="hint">
           {config.python_runner === "sandbox"

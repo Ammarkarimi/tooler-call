@@ -36,6 +36,7 @@ def _to_pixels(box: List[float], width: int, height: int) -> List[int]:
 
 # --------------------------------------------------------------------------- #
 class Image_Captioner_Tool(BaseTool):
+    tool_category = "Vision"
     require_llm_engine = True
 
     def __init__(self, model_string: Optional[str] = None) -> None:
@@ -73,6 +74,7 @@ class PatchZoomerResponse(BaseModel):
 
 
 class Relevant_Patch_Zoomer_Tool(BaseTool):
+    tool_category = "Vision"
     require_llm_engine = True
     MATCHING = {"A": "top-left", "B": "top-right", "C": "bottom-left", "D": "bottom-right", "E": "center"}
 
@@ -175,6 +177,7 @@ class TextDetection(BaseModel):
 
 
 class Text_Detector_Tool(BaseTool):
+    tool_category = "Vision"
     require_llm_engine = True
 
     def __init__(self, model_string: Optional[str] = None) -> None:
@@ -243,6 +246,7 @@ class DetectionList(BaseModel):
 
 
 class Object_Detector_Tool(BaseTool):
+    tool_category = "Vision"
     require_llm_engine = True
 
     def __init__(self, model_string: Optional[str] = None) -> None:

@@ -1,6 +1,6 @@
 """The OctoTools solving loop (paper §2.1, Figure 2).
 
-    query ─► Query Analyzer ─► ┌─► Action Predictor ─► Command Generator ─► Command Executor ─┐
+    query ─► (Tool Router) ─► Query Analyzer ─► ┌─► Action Predictor ─► Command Generator ─► Command Executor ─┐
                                └──────────── CONTINUE ◄── Context Verifier ◄──────────────────┘
                                                               │ STOP
                                                               ▼
@@ -24,6 +24,7 @@ from .agents.planner import Planner
 from .conversation import Conversation, Message, console_printer
 from .engine import DEFAULT_MODEL, USAGE
 from .memory import Memory
+from .router import ToolRouter
 from .toolbox import Toolbox
 from .tools.base import BaseTool
 
@@ -61,8 +62,10 @@ class Solver:
     def __init__(self, planner: Planner, executor: Executor, toolbox: Toolbox,
                  output_types: str | Iterable[str] = "final,direct", max_steps: int = 10, max_time: int = 300,
                  max_tokens: int = 4000, verbose: bool = True, share_verifier_feedback: bool = False,
-                 listeners: Optional[List[Callable[[Message], None]]] = None) -> None:
+                 listeners: Optional[List[Callable[[Message], None]]] = None,
+                 router: Optional[ToolRouter] = None) -> None:
         self.planner = planner
+        self.router = router
         self.executor = executor
         self.toolbox = toolbox
         if isinstance(output_types, str):
@@ -128,6 +131,21 @@ class Solver:
             planner, executor = self.planner, self.executor
             query_cache_dir = executor.command_executor.new_query_cache_dir()
 
+            # [0] With many tools enabled, shortlist the ones that fit this query (see tooler/router.py)
+            if self.router is not None and self.router.needed(self.available_tools):
+                check_cancel()
+                shortlist, reason, method = self.router.route(
+                    question, image_path, self.planner.toolbox_metadata, getattr(self.toolbox, "categories", {}))
+                planner = self.planner.restricted(shortlist)
+                result["routed_tools"] = planner.available_tools
+                result["routing"] = {"method": method, "reason": reason,
+                                     "from": len(self.available_tools), "to": len(planner.available_tools)}
+                conversation.post("Tool Router", "Query Analyzer", "routing",
+                                  f"Shortlisted {len(planner.available_tools)} of {len(self.available_tools)} "
+                                  f"tools for this query: {', '.join(planner.available_tools)}."
+                                  + (f"\n\nWhy: {reason}" if reason else ""),
+                                  data={"tools": list(planner.available_tools), **result["routing"]})
+
             # [1] High-level plan
             check_cancel()
             query_analysis = planner.query_analyzer.run(question, image_path, conversation)
@@ -158,7 +176,7 @@ class Solver:
                     check_cancel()
                     _, _, command = executor.command_generator.run(
                         question, image_path, context, sub_goal, tool_name,
-                        planner.toolbox_metadata[tool_name], step=step_count, conversation=conversation)
+                        self.planner.toolbox_metadata[tool_name], step=step_count, conversation=conversation)
                     check_cancel()
                     key = call_key(tool_name, command)
                     if key in done_calls:
@@ -210,8 +228,13 @@ def construct_solver(llm_engine_name: str = DEFAULT_MODEL, enabled_tools: Iterab
                      output_types: str = "final,direct", max_steps: int = 10, max_time: int = 300,
                      max_tokens: int = 4000, root_cache_dir: str = ".tooler_cache/runs", verbose: bool = True,
                      extra_tools: Iterable[Type[BaseTool]] = (), share_verifier_feedback: bool = False,
-                     tool_timeout: int = 120, listeners: Optional[List[Callable[[Message], None]]] = None) -> Solver:
-    """Build the toolbox, planner, and executor, and wire them into a Solver."""
+                     tool_timeout: int = 120, listeners: Optional[List[Callable[[Message], None]]] = None,
+                     route_tools: bool = True) -> Solver:
+    """Build the toolbox, planner, and executor, and wire them into a Solver.
+
+    With ``route_tools`` (the default), a query run with more than ``tooler.router.ROUTER_THRESHOLD`` tools first
+    goes through the tool router, which shortlists the tools that fit it.
+    """
     toolbox = Toolbox(enabled_tools, model_string=llm_engine_name, extra_tools=extra_tools, verbose=verbose)
     if not toolbox.available_tools:
         raise ValueError(f"No tools available. Skipped: {toolbox.unavailable}")
@@ -220,7 +243,7 @@ def construct_solver(llm_engine_name: str = DEFAULT_MODEL, enabled_tools: Iterab
                         verbose=verbose)
     return Solver(planner, executor, toolbox, output_types=output_types, max_steps=max_steps, max_time=max_time,
                   max_tokens=max_tokens, verbose=verbose, share_verifier_feedback=share_verifier_feedback,
-                  listeners=listeners)
+                  listeners=listeners, router=ToolRouter(llm_engine_name) if route_tools else None)
 
 
 def save_result(result: Dict[str, Any], json_path: Optional[str] = None, transcript_path: Optional[str] = None) -> None:

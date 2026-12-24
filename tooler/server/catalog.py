@@ -60,6 +60,7 @@ class ToolCatalog:
         return {
             "name": name,
             "description": (card or {}).get("tool_description") or (cls.__doc__ or "").strip(),
+            "category": str(getattr(cls, "tool_category", "General") or "General"),
             "available": available,
             "unavailable_reason": reason,
             "load_with_all": bool(getattr(cls, "load_with_all", True)),

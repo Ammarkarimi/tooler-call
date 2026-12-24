@@ -83,6 +83,23 @@ export function nextRole(status: RunStatus, messages: RunMessage[], maxSteps = I
   return null;
 }
 
+/** The Tool Router's shortlist from a "routing" message: tool names, counts, method and reason. */
+export function routingInfo(message: RunMessage): { tools: string[]; from: number | null; to: number; method: string; reason: string } {
+  const data = (message.data ?? {}) as Record<string, unknown>;
+  let tools = Array.isArray(data.tools) ? data.tools.filter((t): t is string => typeof t === "string" && !!t) : [];
+  const [head, ...rest] = message.content.split(/\n\s*\n/);
+  if (tools.length === 0) {
+    const listed = head.match(/:\s*([\s\S]+?)\.?\s*$/);
+    if (listed) tools = listed[1].split(",").map((t) => t.trim()).filter(Boolean);
+  }
+  const counts = head.match(/(\d+)\s+of\s+(\d+)/);
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const from = num(data.from) ?? (counts ? Number(counts[2]) : null);
+  const to = num(data.to) ?? (counts ? Number(counts[1]) : tools.length);
+  const reason = str(data.reason) || rest.join("\n\n").replace(/^\s*Why:\s*/i, "").trim();
+  return { tools, from, to, method: str(data.method), reason };
+}
+
 /** The tool the current step is about (latest action/command/result). */
 export function currentTool(messages: RunMessage[]): string | null {
   for (let i = messages.length - 1; i >= 0; i--) {

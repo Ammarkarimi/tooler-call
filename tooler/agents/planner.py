@@ -395,11 +395,18 @@ class Planner:
         self.llm_engine_name = llm_engine_name
         self.toolbox_metadata = toolbox_metadata
         self.available_tools = available_tools
+        self.verbose = verbose
         args = (llm_engine_name, available_tools, toolbox_metadata, verbose)
         self.query_analyzer = QueryAnalyzer(*args)
         self.action_predictor = ActionPredictor(*args)
         self.context_verifier = ContextVerifier(*args)
         self.solution_summarizer = SolutionSummarizer(*args)
+
+    def restricted(self, tool_names: List[str]) -> "Planner":
+        """A planner whose prompts list only ``tool_names`` (the tool router's shortlist for one query)."""
+        names = [name for name in tool_names if name in self.toolbox_metadata]
+        return Planner(self.llm_engine_name, {name: self.toolbox_metadata[name] for name in names}, names,
+                       verbose=self.verbose)
 
     def generate_base_response(self, question: str, image: Optional[str], max_tokens: int = 4000) -> str:
         """Zero-shot answer from the base LLM (the paper's GPT-4o baseline)."""

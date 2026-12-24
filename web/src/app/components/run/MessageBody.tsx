@@ -1,6 +1,6 @@
 // Kind-specific rendering of one agent message.
 
-import { Ban, CircleCheck, ImageIcon, Repeat, TriangleAlert } from "lucide-react";
+import { Ban, CircleCheck, ImageIcon, Repeat, Route, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { withToken } from "@shared/api";
 import { compactJson } from "../../lib/json";
@@ -9,6 +9,7 @@ import type { RunDetail, RunMessage } from "@shared/types";
 import {
   emphasizeLabels,
   memoryResult,
+  routingInfo,
   str,
   stripImageLine,
   tryParseJson,
@@ -257,6 +258,48 @@ function VerificationBody({ message }: { message: RunMessage }) {
   );
 }
 
+// ------------------------------------------------------------------ routing
+function RoutingBody({ message }: { message: RunMessage }) {
+  const { tools, from, to, method, reason } = routingInfo(message);
+  if (tools.length === 0) return <Markdown className="msg-md">{message.content}</Markdown>;
+  return (
+    <div className="msg-routing">
+      <div className="msg-lead">
+        <Route size={14} aria-hidden="true" className="msg-routing-icon" />
+        <span>
+          Shortlisted <strong className="tabular">{to}</strong>
+          {from !== null ? (
+            <>
+              {" "}
+              of <span className="tabular">{from}</span>
+            </>
+          ) : null}{" "}
+          tools for this question
+        </span>
+        {method && (
+          <span className="badge msg-routing-method" title={method === "keywords" ? "Matched by keywords" : "Chosen by the model"}>
+            {method === "keywords" ? "by keywords" : method === "model" ? "by the model" : method}
+          </span>
+        )}
+      </div>
+      <ul className="msg-routing-tools" aria-label="Shortlisted tools">
+        {tools.map((name) => (
+          <li key={name}>
+            <ToolChip name={name} size="sm" />
+          </li>
+        ))}
+      </ul>
+      {reason && (
+        <Field label="Why">
+          <Clamp maxHeight={160} watch={reason}>
+            <p className="prewrap msg-routing-reason">{reason}</p>
+          </Clamp>
+        </Field>
+      )}
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ dispatcher
 export function MessageBody({ message, run, openImages }: { message: RunMessage; run: RunDetail; openImages: OpenImages }) {
   switch (message.kind) {
@@ -272,6 +315,8 @@ export function MessageBody({ message, run, openImages }: { message: RunMessage;
       return <ResultBody message={message} run={run} openImages={openImages} />;
     case "verification":
       return <VerificationBody message={message} />;
+    case "routing":
+      return <RoutingBody message={message} />;
     case "final_output":
       return (
         <Clamp maxHeight={300} watch={message.content} moreLabel="Read the full write-up">

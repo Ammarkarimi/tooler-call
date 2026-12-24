@@ -29,7 +29,7 @@ class CreateRunRequest(BaseModel):
     question: str = Field(min_length=1, max_length=8000)
     image_id: Optional[str] = Field(None, max_length=200)
     model: Optional[str] = Field(None, max_length=200)
-    tools: Optional[List[str]] = Field(None, max_length=64)
+    tools: Optional[List[str]] = Field(None, max_length=256)
     max_steps: Optional[int] = None
     max_time: Optional[float] = None
     share_verifier_feedback: Optional[bool] = None

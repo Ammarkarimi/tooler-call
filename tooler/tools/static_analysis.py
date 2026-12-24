@@ -205,6 +205,7 @@ def run_ruff(root: str, rules: List[str], timeout: float) -> Tuple[List[Dict[str
 
 
 class Static_Analysis_Tool(BaseTool):
+    tool_category = "Software engineering"
     load_with_all = False
 
     def __init__(self, model_string: Optional[str] = None) -> None:

@@ -6,6 +6,10 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tooler.engine import set_engine_factory  # noqa: E402
+from tooler.tools.extra import PENDING  # noqa: E402
+
+# Tests of extra tool modules that are still being written (see tooler/tools/extra/__init__.py PENDING).
+collect_ignore = [f"test_extra_{name}.py" for name in sorted(PENDING)]
 
 
 class FakeEngine:

@@ -503,6 +503,7 @@ def check_manifest(http: Http, text: str, name: str, remaining: Callable[[], flo
 # The tool
 # --------------------------------------------------------------------------- #
 class Package_Intelligence_Tool(BaseTool):
+    tool_category = "Packages"
     load_with_all = False
 
     def __init__(self, model_string: Optional[str] = None) -> None:

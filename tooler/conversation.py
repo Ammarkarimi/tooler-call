@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 ROLE_ICONS = {
     "User": "🧑",
+    "Tool Router": "🧭",
     "Query Analyzer": "🔍",
     "Action Predictor": "🎯",
     "Command Generator": "📝",
@@ -31,6 +32,7 @@ ROLE_ICONS = {
 # Which of the paper's two agents each role belongs to.
 ROLE_TEAM = {
     "User": "User",
+    "Tool Router": "Planner",
     "Query Analyzer": "Planner",
     "Action Predictor": "Planner",
     "Context Verifier": "Planner",

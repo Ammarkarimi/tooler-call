@@ -26,6 +26,10 @@ function HowItWorks() {
           The Planner reads the question and picks a tool for each step; the Executor writes the tool call and runs it. After every step
           the Context Verifier decides to continue or stop, then the Solution Summarizer writes the answer (OctoTools, Figure 2).
         </p>
+        <p className="muted small">
+          With more than 16 tools picked, the <strong>Tool Router</strong> first shortlists the tools that fit the question before
+          planning starts.
+        </p>
         <ol className="how-list">
           {PIPELINE.map((role, i) => {
             const info = roleInfo(role);
@@ -213,7 +217,7 @@ export function RunWorkflowPage() {
             </Field>
 
             <Field label="Tools">
-              <ToolPicker tools={config.tools} value={tools} onChange={setTools} presets={[{ label: "Defaults", tools: config.default_tools }]} />
+              <ToolPicker tools={config.tools} value={tools} onChange={setTools} presets={[{ label: "Defaults", tools: config.default_tools }]} routerHint />
             </Field>
 
             <div>

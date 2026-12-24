@@ -1030,7 +1030,7 @@ code {
   font-size: 12.5px;
 }
 .tool-picker-unavailable {
-  margin: 0;
+  margin: 8px 0 0;
   padding: 0;
   list-style: none;
   font-size: 12px;
@@ -1038,6 +1038,125 @@ code {
 }
 .tool-picker-unavailable strong {
   font-weight: 600;
+}
+.tool-picker-searchrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tool-picker-searchrow .search-input {
+  max-width: none;
+  min-width: 0;
+}
+.tool-picker-router {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+/* The category list scrolls inside its card so the rest of the form stays in reach. */
+.tool-picker-list {
+  max-height: min(420px, 55vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+}
+.tool-picker-empty {
+  margin: 0;
+  padding: 16px;
+  text-align: center;
+}
+.tool-cat + .tool-cat {
+  border-top: 1px solid var(--border);
+}
+.tool-cat-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  padding-left: 8px;
+  background: var(--bg-elevated);
+}
+.tool-cat-check {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  margin: 0 2px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.tool-cat-check:disabled {
+  cursor: not-allowed;
+}
+.tool-cat-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 10px 0 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.tool-cat-toggle:hover {
+  background: var(--bg-hover);
+}
+.tool-cat-caret {
+  flex-shrink: 0;
+  color: var(--text-faint);
+  transition: transform 0.15s;
+}
+.tool-cat.is-open .tool-cat-caret {
+  transform: rotate(90deg);
+}
+.tool-cat-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tool-cat-count {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.tool-cat-body {
+  padding: 2px 10px 10px 32px;
+}
+@media (max-width: 640px) {
+  .tool-picker-list {
+    max-height: 50vh;
+    max-height: 50dvh;
+  }
+  .tool-cat-body {
+    padding-left: 10px;
+  }
+}
+.detail-tools summary {
+  cursor: pointer;
+}
+.detail-tools details .chips {
+  margin-top: 6px;
 }
 
 /* ------------------------------------------------------------------ image picker */
@@ -2627,6 +2746,48 @@ code {
 }
 
 /* ------------------------------------------------------------------ tools */
+.tool-group + .tool-group {
+  margin-top: 6px;
+}
+.tool-group-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.tool-group-toggle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+.tool-group-toggle:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+.tool-group-toggle:disabled {
+  cursor: default;
+}
+.tool-group-caret {
+  flex-shrink: 0;
+  color: var(--text-faint);
+  transition: transform 0.15s;
+}
+.tool-group-meta {
+  margin-left: auto;
+  font-weight: 500;
+}
+.rot-90 {
+  transform: rotate(90deg);
+}
 .tool-card {
   overflow: hidden;
 }
